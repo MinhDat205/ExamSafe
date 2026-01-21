@@ -1,0 +1,6 @@
+@ExamSafe.API_HostAddress = http://localhost:5003
+
+GET {{ExamSafe.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

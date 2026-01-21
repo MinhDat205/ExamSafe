@@ -1,0 +1,111 @@
+-- =============================================
+-- 1. TẠO DATABASE
+-- =============================================
+CREATE DATABASE IF NOT EXISTS ExamSafeDB
+CHARACTER SET utf8mb4
+COLLATE utf8mb4_unicode_ci;
+
+USE ExamSafeDB;
+
+CREATE TABLE Teachers (
+    TeacherId INT AUTO_INCREMENT PRIMARY KEY,
+    Email VARCHAR(255) NOT NULL UNIQUE,
+    PasswordHash VARCHAR(255) NOT NULL,
+    FullName VARCHAR(100),
+    CreatedAt DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE Exams (
+    ExamId INT AUTO_INCREMENT PRIMARY KEY,
+    TeacherId INT NOT NULL,
+    Title VARCHAR(255) NOT NULL,
+
+    ExamCode CHAR(6) NOT NULL UNIQUE,      -- Mã phòng thi
+    ExamPassword VARCHAR(50) NULL,         -- Mật khẩu (nếu có)
+
+    DurationMinutes INT NOT NULL,
+    StartTime DATETIME NOT NULL,
+    EndTime DATETIME NOT NULL,
+
+    IsScoreVisible BOOLEAN DEFAULT FALSE,       -- Hiện điểm sau khi nộp
+    IsTabTrackingEnabled BOOLEAN DEFAULT FALSE, -- Ghi nhận rời tab
+
+    CreatedAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT FK_Exam_Teacher
+        FOREIGN KEY (TeacherId)
+        REFERENCES Teachers(TeacherId)
+        ON DELETE CASCADE
+);
+
+CREATE INDEX idx_exam_code ON Exams(ExamCode);
+
+CREATE TABLE Questions (
+    QuestionId INT AUTO_INCREMENT PRIMARY KEY,
+    ExamId INT NOT NULL,
+
+    Content TEXT NOT NULL,
+    OptionA TEXT NOT NULL,
+    OptionB TEXT NOT NULL,
+    OptionC TEXT NOT NULL,
+    OptionD TEXT NOT NULL,
+
+    CorrectOption ENUM('A','B','C','D') NOT NULL,
+
+    CONSTRAINT FK_Question_Exam
+        FOREIGN KEY (ExamId)
+        REFERENCES Exams(ExamId)
+        ON DELETE CASCADE
+);
+
+CREATE INDEX idx_question_exam ON Questions(ExamId);
+
+
+CREATE TABLE ExamAttempts (
+    AttemptId INT AUTO_INCREMENT PRIMARY KEY,
+    ExamId INT NOT NULL,
+
+    FullName VARCHAR(100) NOT NULL,
+    MSSV VARCHAR(50) NULL,
+
+    StartedAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+    SubmittedAt DATETIME NULL,
+
+    Status ENUM('DOING','SUBMITTED','AUTO_SUBMITTED')
+           DEFAULT 'DOING',
+
+    TotalScore DECIMAL(5,2) DEFAULT 0,
+    ViolationCount INT DEFAULT 0,
+
+    CONSTRAINT FK_Attempt_Exam
+        FOREIGN KEY (ExamId)
+        REFERENCES Exams(ExamId)
+        ON DELETE CASCADE
+);
+
+CREATE INDEX idx_attempt_exam ON ExamAttempts(ExamId);
+
+
+CREATE TABLE StudentAnswers (
+    AnswerId INT AUTO_INCREMENT PRIMARY KEY,
+    AttemptId INT NOT NULL,
+    QuestionId INT NOT NULL,
+
+    SelectedOption ENUM('A','B','C','D') NOT NULL,
+
+    CONSTRAINT FK_Answer_Attempt
+        FOREIGN KEY (AttemptId)
+        REFERENCES ExamAttempts(AttemptId)
+        ON DELETE CASCADE,
+
+    CONSTRAINT FK_Answer_Question
+        FOREIGN KEY (QuestionId)
+        REFERENCES Questions(QuestionId)
+        ON DELETE CASCADE,
+
+    UNIQUE KEY UQ_Attempt_Question (AttemptId, QuestionId)
+);
+
+
+
+
