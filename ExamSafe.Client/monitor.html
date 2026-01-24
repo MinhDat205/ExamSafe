@@ -224,15 +224,25 @@
           );
           if (res.ok) {
             const attempts = await res.json();
+
             attempts.forEach((a) => {
-              students[a.mssv] = {
-                name: a.fullName,
-                violations: a.violationCount || 0,
-                status: a.submittedAt ? "SUBMITTED" : "DOING",
-                score: a.totalScore,
+              // --- SỬA TẠI ĐÂY: Đọc đúng biến viết Hoa ---
+              // Server trả về ViolationCount (Hoa), Mssv (Hoa)...
+
+              const code = a.Mssv || a.mssv; // Lấy Mssv
+
+              students[code] = {
+                name: a.FullName || a.fullName,
+
+                // QUAN TRỌNG NHẤT: Sửa a.violationCount thành a.ViolationCount
+                violations: a.ViolationCount || a.violationCount || 0,
+
+                status: a.SubmittedAt ? "SUBMITTED" : "DOING",
+                score: a.TotalScore || 0,
               };
-              renderRow(a.mssv);
+              renderRow(code);
             });
+
             updateOnlineCount();
           }
         } catch (err) {
