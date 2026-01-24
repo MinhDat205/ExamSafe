@@ -10,7 +10,7 @@ var builder = WebApplication.CreateBuilder(args);
 // ==============================================
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 builder.Services.AddDbContext<ExamSafeDbContext>(options =>
-    options.UseMySql(connectionString, ServerVersion.AutoDetect(connectionString)));
+  options.UseMySql(connectionString, ServerVersion.AutoDetect(connectionString)));
 
 // ==============================================
 // 2. CẤU HÌNH CORS (CHO PHÉP SIGNALR & MẠNG LAN)
@@ -20,20 +20,20 @@ builder.Services.AddDbContext<ExamSafeDbContext>(options =>
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowAll",
-        policy =>
-        {
-            policy.SetIsOriginAllowed(origin => true) // Chấp nhận mọi IP (Laptop, Điện thoại...)
-                  .AllowAnyMethod()
-                  .AllowAnyHeader()
-                  .AllowCredentials(); // Bắt buộc để SignalR hoạt động
-        });
+      policy =>
+      {
+          policy.SetIsOriginAllowed(origin => true) // Chấp nhận mọi IP (Laptop, Điện thoại...)
+                    .AllowAnyMethod()
+           .AllowAnyHeader()
+           .AllowCredentials(); // Bắt buộc để SignalR hoạt động
+      });
 });
 
 // ==============================================
 // 3. CẤU HÌNH DỊCH VỤ (SERVICES)
 // ==============================================
 builder.Services.AddControllers()
-    .AddJsonOptions(x => x.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles); // Tránh lỗi vòng lặp dữ liệu
+  .AddJsonOptions(x => x.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles); // Tránh lỗi vòng lặp dữ liệu
 
 builder.Services.AddSignalR(); // <-- Đăng ký dịch vụ SignalR
 

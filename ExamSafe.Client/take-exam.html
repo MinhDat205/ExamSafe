@@ -12,27 +12,16 @@
     <style>
       body {
         padding-top: 70px;
-      } /* Để không bị Header che mất */
+      }
       .question-card {
         border-left: 5px solid #0d6efd;
-        transition: transform 0.2s;
       }
-      .question-card:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1) !important;
-      }
-
       .timer-box {
         position: fixed;
         top: 80px;
         right: 20px;
         z-index: 999;
-        width: 120px;
-        text-align: center;
-        opacity: 0.9;
       }
-
-      /* Navbar cố định */
       .navbar-fixed {
         position: fixed;
         top: 0;
@@ -47,18 +36,11 @@
     >
       <div class="container-fluid px-4">
         <span class="navbar-brand fw-bold">🛡️ ExamSafe Room</span>
-
         <div class="d-flex align-items-center text-white">
           <div class="d-none d-md-block me-4">
             <small>Thí sinh:</small>
             <span id="navStudentName" class="fw-bold">...</span>
           </div>
-          <button
-            onclick="confirmExit()"
-            class="btn btn-sm btn-outline-light fw-bold"
-          >
-            &larr; Thoát bài thi
-          </button>
         </div>
       </div>
     </nav>
@@ -76,11 +58,10 @@
       <form id="examForm">
         <div id="questionsContainer">
           <div class="text-center py-5">
-            <div class="spinner-border text-primary" role="status"></div>
-            <p class="mt-2 text-muted">Đang tải câu hỏi...</p>
+            <div class="spinner-border text-primary"></div>
+            <p>Đang tải...</p>
           </div>
         </div>
-
         <div class="d-grid gap-2 mt-5 mb-5">
           <button
             type="button"
@@ -94,164 +75,136 @@
     </div>
 
     <script>
-      // 1. Lấy thông tin từ URL và Bộ nhớ
       const urlParams = new URLSearchParams(window.location.search);
       const examId = urlParams.get("examId");
       const sName = localStorage.getItem("studentName");
       const sId = localStorage.getItem("studentId");
 
-      // Kiểm tra dữ liệu đăng nhập
       if (!examId || !sName) {
-        alert("Lỗi truy cập! Vui lòng đăng nhập lại.");
         window.location.href = "index.html";
       }
 
-      // Gán thông tin lên giao diện
       document.getElementById("navStudentName").innerText = sName;
       document.getElementById("studentId").innerText = sId;
 
       let examQuestions = [];
-      let timeLeft = 0; // Giây
+      let timeLeft = 0;
+      let isSubmitted = false; // Cờ chặn đếm lỗi khi đã nộp
 
-      // ============================================================
-      // 2. CẤU HÌNH SIGNALR (REAL-TIME GIÁM SÁT)
-      // ============================================================
+      // --- 1. GỌI API START NGAY KHI VÀO TRANG ---
+      initExam();
+
+      async function initExam() {
+        try {
+          // Tạo hồ sơ trong DB ngay lập tức
+          await fetch("http://localhost:5000/api/ExamAttempts/Start", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              examId: parseInt(examId),
+              fullName: sName,
+              mssv: sId,
+            }),
+          });
+          console.log("✅ Đã khởi tạo hồ sơ thi.");
+        } catch (e) {
+          console.error("Lỗi khởi tạo:", e);
+        }
+
+        loadExamData(); // Sau đó mới tải đề
+      }
+
+      // --- SIGNALR ---
       const connection = new signalR.HubConnectionBuilder()
         .withUrl("http://localhost:5000/examHub")
         .withAutomaticReconnect()
         .build();
 
-      connection
-        .start()
-        .then(() => {
-          console.log("✅ Đã kết nối SignalR");
+      connection.start().then(() => {
+        connection.invoke("JoinExamGroup", examId.toString());
+        connection.invoke("StudentLogin", examId.toString(), sName, sId);
+      });
 
-          // A. Tham gia vào nhóm của đề thi này
-          connection.invoke("JoinExamGroup", examId.toString());
-
-          // B. Báo danh: "Em đã vào phòng"
-          connection.invoke("StudentLogin", examId.toString(), sName, sId);
-        })
-        .catch((err) => console.error("❌ Lỗi SignalR:", err));
-
-      // C. BẮT SỰ KIỆN RỜI TAB (CHỐNG GIAN LẬN)
+      // --- CHỐNG GIAN LẬN ---
       document.addEventListener("visibilitychange", function () {
-        if (document.hidden) {
-          console.log("⚠️ Phát hiện rời tab!");
-
-          // Gửi báo cáo vi phạm về Server
+        // Chỉ đếm lỗi nếu tab ẩn VÀ chưa nộp bài
+        if (document.hidden && !isSubmitted) {
+          console.log("⚠️ Vi phạm!");
           if (connection.state === signalR.HubConnectionState.Connected) {
             connection.invoke("ReportViolation", examId.toString(), sName, sId);
           }
         }
       });
-      // ============================================================
-
-      // 3. Chạy logic tải đề thi
-      loadExamData();
 
       async function loadExamData() {
         try {
-          // Lấy thông tin bài thi để biết thời gian
           const resExam = await fetch("http://localhost:5000/api/Exams");
           const exams = await resExam.json();
           const exam = exams.find((e) => e.examId == examId);
-
           document.getElementById("examTitle").innerText = exam.title;
           timeLeft = exam.durationMinutes * 60;
-          startTimer(); // Bắt đầu đếm ngược
+          startTimer();
 
-          // Lấy danh sách câu hỏi
           const resQ = await fetch(
             `http://localhost:5000/api/Questions/ByExam/${examId}`,
           );
-
-          if (!resQ.ok) throw new Error("Lỗi tải câu hỏi");
-
           examQuestions = await resQ.json();
           renderQuestions();
         } catch (err) {
-          console.error(err);
-          document.getElementById("questionsContainer").innerHTML =
-            `<div class="alert alert-danger text-center">❌ Không thể tải đề thi. Vui lòng thử lại!</div>`;
+          alert("Lỗi tải đề!");
         }
       }
 
-      // 4. Hiển thị câu hỏi ra màn hình
       function renderQuestions() {
         const container = document.getElementById("questionsContainer");
         container.innerHTML = "";
-
-        if (examQuestions.length === 0) {
-          container.innerHTML =
-            '<h5 class="text-center text-danger">Đề thi này chưa có câu hỏi nào!</h5>';
-          return;
-        }
-
         examQuestions.forEach((q, index) => {
           const html = `
                     <div class="card shadow-sm mb-4 question-card">
                         <div class="card-body">
-                            <h5 class="card-title fw-bold">Câu ${index + 1}: <span class="fw-normal">${q.content}</span></h5>
-                            <div class="mt-3">
-                                <div class="form-check mb-2 p-2 border rounded bg-white hover-shadow">
-                                    <input class="form-check-input ms-1" type="radio" name="q_${q.questionId}" value="A" id="q${q.questionId}_A">
-                                    <label class="form-check-label w-100 ms-2 cursor-pointer" for="q${q.questionId}_A"><b>A.</b> ${q.optionA}</label>
-                                </div>
-                                <div class="form-check mb-2 p-2 border rounded bg-white">
-                                    <input class="form-check-input ms-1" type="radio" name="q_${q.questionId}" value="B" id="q${q.questionId}_B">
-                                    <label class="form-check-label w-100 ms-2 cursor-pointer" for="q${q.questionId}_B"><b>B.</b> ${q.optionB}</label>
-                                </div>
-                                <div class="form-check mb-2 p-2 border rounded bg-white">
-                                    <input class="form-check-input ms-1" type="radio" name="q_${q.questionId}" value="C" id="q${q.questionId}_C">
-                                    <label class="form-check-label w-100 ms-2 cursor-pointer" for="q${q.questionId}_C"><b>C.</b> ${q.optionC}</label>
-                                </div>
-                                <div class="form-check mb-2 p-2 border rounded bg-white">
-                                    <input class="form-check-input ms-1" type="radio" name="q_${q.questionId}" value="D" id="q${q.questionId}_D">
-                                    <label class="form-check-label w-100 ms-2 cursor-pointer" for="q${q.questionId}_D"><b>D.</b> ${q.optionD}</label>
-                                </div>
+                            <h5 class="fw-bold">Câu ${index + 1}: ${q.content}</h5>
+                            <div class="mt-2">
+                                ${["A", "B", "C", "D"]
+                                  .map(
+                                    (opt) => `
+                                    <div class="form-check mb-2 border rounded p-2">
+                                        <input class="form-check-input ms-1" type="radio" name="q_${q.questionId}" value="${opt}" id="q${q.questionId}_${opt}">
+                                        <label class="form-check-label w-100 ms-2" for="q${q.questionId}_${opt}"><b>${opt}.</b> ${q["option" + opt]}</label>
+                                    </div>
+                                `,
+                                  )
+                                  .join("")}
                             </div>
                         </div>
-                    </div>
-                `;
+                    </div>`;
           container.innerHTML += html;
         });
       }
 
-      // 5. Đồng hồ đếm ngược
       function startTimer() {
-        const timerElement = document.getElementById("timer");
         const interval = setInterval(() => {
           if (timeLeft <= 0) {
             clearInterval(interval);
-            alert("⏰ Hết giờ làm bài! Hệ thống sẽ tự động nộp bài.");
-            submitExam(); // Tự động nộp
+            alert("Hết giờ!");
+            submitExam();
           } else {
             timeLeft--;
-            const minutes = Math.floor(timeLeft / 60);
-            const seconds = timeLeft % 60;
-            timerElement.innerText = `${minutes}:${seconds < 10 ? "0" : ""}${seconds}`;
-
-            // Đổi màu khi sắp hết giờ (còn dưới 5 phút)
-            if (timeLeft < 300) {
-              timerElement.parentElement.classList.remove("bg-danger");
-              timerElement.parentElement.classList.add(
-                "bg-warning",
-                "text-dark",
-              );
-            }
+            const m = Math.floor(timeLeft / 60);
+            const s = timeLeft % 60;
+            document.getElementById("timer").innerText =
+              `${m}:${s < 10 ? "0" : ""}${s}`;
           }
         }, 1000);
       }
 
-      // 6. Nộp bài
       async function submitExam() {
-        if (!confirm("Bạn có chắc chắn muốn nộp bài không?")) return;
+        if (!confirm("Nộp bài ngay?")) return;
 
-        let score = 0;
-        let correctCount = 0;
-        let detailAnswers = [];
+        isSubmitted = true; // --- KHÓA CHỨC NĂNG ĐẾM LỖI ---
 
+        let score = 0,
+          correctCount = 0,
+          detailAnswers = [];
         examQuestions.forEach((q) => {
           const selected = document.querySelector(
             `input[name="q_${q.questionId}"]:checked`,
@@ -264,11 +217,8 @@
             });
           }
         });
-
-        // Tính điểm
-        if (examQuestions.length > 0) {
+        if (examQuestions.length > 0)
           score = (correctCount / examQuestions.length) * 10;
-        }
 
         const submitData = {
           examId: parseInt(examId),
@@ -280,14 +230,17 @@
         };
 
         try {
-          const res = await fetch("http://localhost:5000/api/ExamAttempts", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(submitData),
-          });
+          // Gọi API Submit (chỉ update điểm)
+          const res = await fetch(
+            "http://localhost:5000/api/ExamAttempts/Submit",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(submitData),
+            },
+          );
 
           if (res.ok) {
-            // Gửi tín hiệu Socket
             if (connection.state === signalR.HubConnectionState.Connected) {
               await connection.invoke(
                 "NotifySubmission",
@@ -297,28 +250,17 @@
                 score,
               );
             }
-
-            alert(`🎉 NỘP BÀI THÀNH CÔNG!\nĐiểm số: ${score.toFixed(2)}`);
+            alert(`🎉 NỘP BÀI THÀNH CÔNG!\nĐiểm: ${score.toFixed(2)}`);
             localStorage.removeItem("studentName");
             localStorage.removeItem("studentId");
             window.location.href = "index.html";
           } else {
-            const err = await res.json();
-            alert("⚠️ Lỗi Server: " + JSON.stringify(err));
+            isSubmitted = false; // Mở lại nếu lỗi
+            alert("Lỗi Server!");
           }
         } catch (err) {
-          console.error(err);
-          alert("❌ Lỗi kết nối Server! Vui lòng thử lại.");
-        }
-      }
-
-      function confirmExit() {
-        if (
-          confirm(
-            "⚠️ CẢNH BÁO: Nếu thoát bây giờ, bài làm sẽ KHÔNG được lưu và bị tính là 0 điểm.\n\nBạn có chắc chắn muốn thoát?",
-          )
-        ) {
-          window.location.href = "index.html";
+          isSubmitted = false;
+          alert("Lỗi kết nối!");
         }
       }
     </script>

@@ -15,57 +15,7 @@ namespace ExamSafe.API.Controllers
             _context = context;
         }
 
-        // 1. API NHẬN BÀI THI VÀ LƯU (POST)
-        // Đường dẫn: POST api/ExamAttempts
-        [HttpPost]
-        public async Task<ActionResult> SubmitExam(SubmitExamRequest request)
-        {
-            // --- BƯỚC 1: LƯU THÔNG TIN CHUNG (Vào bảng ExamAttempts) ---
-            var attempt = new Examattempt
-            {
-                ExamId = request.ExamId,
-                FullName = request.StudentName,
-                Mssv = request.StudentCode,
-                TotalScore = (decimal)request.Score,
-                StartedAt = request.SubmittedAt.AddMinutes(-60), // Giả định
-                SubmittedAt = request.SubmittedAt,
-                Status = "SUBMITTED",
-                ViolationCount = 0
-            };
-
-            _context.Examattempts.Add(attempt);
-
-            // Lưu lần 1 để Database sinh ra cái AttemptId
-            await _context.SaveChangesAsync();
-
-            // --- BƯỚC 2: LƯU CHI TIẾT CÂU TRẢ LỜI (Vào bảng StudentAnswers) ---
-            // Lấy ID vừa được sinh ra ở trên
-            int newAttemptId = attempt.AttemptId;
-
-            // Kiểm tra xem có danh sách câu trả lời gửi lên không
-            if (request.Answers != null && request.Answers.Count > 0)
-            {
-                var answerList = new List<StudentAnswer>();
-
-                foreach (var ans in request.Answers)
-                {
-                    answerList.Add(new StudentAnswer
-                    {
-                        AttemptId = newAttemptId, // Gắn vào bài thi vừa tạo
-                        QuestionId = ans.QuestionId,
-                        SelectedOption = ans.SelectedOption
-                    });
-                }
-
-                // Lưu danh sách câu trả lời vào Database
-                _context.StudentAnswers.AddRange(answerList);
-                await _context.SaveChangesAsync(); // Lưu lần 2
-            }
-
-            return Ok(new { Message = "Lưu bài thi và chi tiết đáp án thành công!", AttemptId = newAttemptId });
-        }
-
-        // 2. API LẤY BẢNG ĐIỂM (Giữ nguyên)
+        // 1. LẤY DANH SÁCH BÀI LÀM
         [HttpGet("ByExam/{examId}")]
         public async Task<ActionResult<IEnumerable<Examattempt>>> GetAttemptsByExam(int examId)
         {
@@ -74,32 +24,99 @@ namespace ExamSafe.API.Controllers
                 .OrderByDescending(a => a.TotalScore)
                 .ToListAsync();
         }
-        // 3. API LẤY CHI TIẾT BÀI LÀM (Để xem lại đúng sai)
-        // GET: api/ExamAttempts/Review/10
-        [HttpGet("Review/{attemptId}")]
-        public async Task<ActionResult> GetReview(int attemptId)
-        {
-            // Lấy danh sách câu trả lời của sinh viên, KÈM THEO nội dung câu hỏi gốc
-            var details = await _context.StudentAnswers
-                .Include(sa => sa.Question) // Join sang bảng Question để lấy đề bài
-                .Where(sa => sa.AttemptId == attemptId)
-                .Select(sa => new
-                {
-                    QuestionText = sa.Question.Content,
-                    OptionA = sa.Question.OptionA,
-                    OptionB = sa.Question.OptionB,
-                    OptionC = sa.Question.OptionC,
-                    OptionD = sa.Question.OptionD,
-                    CorrectOption = sa.Question.CorrectOption, // Đáp án đúng
-                    SelectedOption = sa.SelectedOption,        // Đáp án sinh viên chọn
-                    IsCorrect = sa.SelectedOption == sa.Question.CorrectOption.ToString() // Kiểm tra đúng sai
-                })
-                .ToListAsync();
 
-            if (details == null || details.Count == 0)
+        // 2. BẮT ĐẦU LÀM BÀI
+        [HttpPost("Start")]
+        public async Task<ActionResult<Examattempt>> StartExam([FromBody] Examattempt attempt)
+        {
+            var existingAttempt = await _context.Examattempts
+                .FirstOrDefaultAsync(a => a.ExamId == attempt.ExamId && a.Mssv == attempt.Mssv);
+
+            if (existingAttempt != null) return Ok(existingAttempt);
+
+            attempt.StartedAt = DateTime.Now;
+            attempt.ViolationCount = 0;
+            attempt.TotalScore = 0;
+
+            _context.Examattempts.Add(attempt);
+            await _context.SaveChangesAsync();
+
+            return Ok(attempt);
+        }
+
+        // 3. NỘP BÀI (ĐÃ SỬA LỖI KHÓA NGOẠI)
+        [HttpPost("Submit")]
+        public async Task<IActionResult> SubmitExam([FromBody] SubmitExamRequest request)
+        {
+            var attempt = await _context.Examattempts
+                .FirstOrDefaultAsync(a => a.ExamId == request.ExamId && a.Mssv == request.StudentCode);
+
+            if (attempt == null)
             {
-                return NotFound("Không tìm thấy chi tiết bài làm.");
+                // Fallback: Nếu chưa Start mà đã Submit -> Tạo mới
+                attempt = new Examattempt
+                {
+                    ExamId = request.ExamId,
+                    Mssv = request.StudentCode,
+                    FullName = request.StudentName,
+                    StartedAt = DateTime.Now,
+                    ViolationCount = 0
+                };
+                _context.Examattempts.Add(attempt);
+
+                // [QUAN TRỌNG] Phải Lưu ngay để Database sinh ra AttemptId
+                await _context.SaveChangesAsync();
             }
+
+            // Cập nhật thông tin nộp bài
+            attempt.SubmittedAt = request.SubmittedAt;
+            attempt.TotalScore = (decimal)request.Score;
+            attempt.Status = "SUBMITTED";
+
+            // Xử lý đáp án chi tiết
+            if (request.Answers != null && request.Answers.Count > 0)
+            {
+                // Xóa đáp án cũ nếu nộp lại
+                var oldAnswers = _context.StudentAnswers.Where(sa => sa.AttemptId == attempt.AttemptId);
+                _context.StudentAnswers.RemoveRange(oldAnswers);
+
+                foreach (var ans in request.Answers)
+                {
+                    _context.StudentAnswers.Add(new StudentAnswer
+                    {
+                        AttemptId = attempt.AttemptId, // Lúc này ID đã chắc chắn tồn tại
+                        QuestionId = ans.QuestionId,
+                        SelectedOption = ans.SelectedOption
+                    });
+                }
+            }
+
+            // Lưu lần cuối để cập nhật điểm và đáp án
+            await _context.SaveChangesAsync();
+            return Ok(attempt);
+        }
+
+        // 4. XEM CHI TIẾT
+        [HttpGet("Review/{attemptId}")]
+        public async Task<IActionResult> GetReview(int attemptId)
+        {
+            var details = await _context.StudentAnswers
+               .Include(sa => sa.Question)
+               .Where(sa => sa.AttemptId == attemptId)
+               .Select(sa => new
+               {
+                   QuestionText = sa.Question.Content,
+                   OptionA = sa.Question.OptionA,
+                   OptionB = sa.Question.OptionB,
+                   OptionC = sa.Question.OptionC,
+                   OptionD = sa.Question.OptionD,
+                   CorrectOption = sa.Question.CorrectOption,
+                   SelectedOption = sa.SelectedOption,
+                   IsCorrect = sa.SelectedOption == sa.Question.CorrectOption
+               })
+               .ToListAsync();
+
+            if (details == null || !details.Any()) return NotFound("Chưa có dữ liệu chi tiết.");
 
             return Ok(details);
         }
