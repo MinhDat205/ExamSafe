@@ -25,5 +25,4 @@ public partial class Examattempt
 
     public virtual Exam Exam { get; set; } = null!;
 
-    public virtual ICollection<Studentanswer> Studentanswers { get; set; } = new List<Studentanswer>();
 }

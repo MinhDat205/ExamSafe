@@ -26,6 +26,7 @@ SELECT * FROM ten_bang;
 Cập nhật code mới lên GitHub
 =================================================================================
 git add .
+(git add "ExamSafe.API/Controllers/QuestionsController.cs") -File cụ thể
 git commit -m "Ghi chú nội dung bạn vừa sửa ở đây"
 git push
 

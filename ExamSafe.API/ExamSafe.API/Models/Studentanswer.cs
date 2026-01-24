@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace ExamSafe.API.Models;
 
-public partial class Studentanswer
+public partial class StudentAnswer
 {
     public int AnswerId { get; set; }
 

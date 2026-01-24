@@ -11,7 +11,8 @@ public partial class Exam
 
     public string Title { get; set; } = null!;
 
-    public string ExamCode { get; set; } = null!;
+    // --- ĐÃ SỬA: Thêm dấu ? để cho phép null (Vì Controller sẽ tự sinh mã này) ---
+    public string? ExamCode { get; set; }
 
     public string? ExamPassword { get; set; }
 
@@ -31,6 +32,5 @@ public partial class Exam
 
     public virtual ICollection<Question> Questions { get; set; } = new List<Question>();
 
-    // public virtual Teacher Teacher { get; set; } = null!;
     public virtual Teacher? Teacher { get; set; }
 }

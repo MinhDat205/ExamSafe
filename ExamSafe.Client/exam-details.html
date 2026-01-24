@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Soạn Câu Hỏi - ExamSafe</title>
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-light">
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm mb-4">
+      <div class="container">
+        <a class="navbar-brand fw-bold" href="dashboard.html"
+          >ExamSafe Manager</a
+        >
+        <div class="d-flex align-items-center">
+          <span class="text-white me-3 d-none d-md-block"
+            >Xin chào, <b id="navTeacherName">...</b></span
+          >
+          <a href="dashboard.html" class="btn btn-sm btn-outline-light me-2">
+            &larr; Dashboard
+          </a>
+          <button
+            onclick="logout()"
+            class="btn btn-sm btn-light text-primary fw-bold"
+          >
+            Đăng xuất
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <div class="container mt-4 mb-5">
+      <div class="card shadow-sm border-0 mb-4">
+        <div
+          class="card-body d-flex justify-content-between align-items-center flex-wrap"
+        >
+          <div>
+            <h5 class="text-muted mb-1">Đang soạn câu hỏi cho đề:</h5>
+            <h3 class="text-primary fw-bold mb-2" id="examTitle">
+              Đang tải...
+            </h3>
+            <span class="badge bg-dark fs-6" id="examCode">Mã đề: ...</span>
+            <span class="badge bg-info text-dark fs-6 ms-2" id="questionCount"
+              >0 câu hỏi</span
+            >
+          </div>
+          <div class="d-flex gap-2 mt-2 mt-md-0">
+            <a
+              href="#"
+              id="btnMonitor"
+              target="_blank"
+              class="btn btn-outline-danger"
+              >📡 Giám sát</a
+            >
+            <a
+              href="#"
+              id="btnResults"
+              class="btn btn-outline-warning text-dark"
+              >📊 Xem điểm</a
+            >
+
+            <button
+              class="btn btn-success fw-bold px-4"
+              data-bs-toggle="modal"
+              data-bs-target="#addQuestionModal"
+            >
+              + Thêm Câu Hỏi
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card shadow-sm border-0">
+        <div class="card-header bg-white fw-bold py-3">
+          📚 Danh sách câu hỏi hiện có
+        </div>
+        <div class="card-body" id="questionsList">
+          <div class="text-center py-5">
+            <div class="spinner-border text-primary" role="status"></div>
+            <p class="mt-2 text-muted">Đang tải dữ liệu...</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal fade" id="addQuestionModal" tabindex="-1">
+      <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+          <div class="modal-header bg-primary text-white">
+            <h5 class="modal-title">Thêm Câu Hỏi Mới</h5>
+            <button
+              type="button"
+              class="btn-close btn-close-white"
+              data-bs-dismiss="modal"
+            ></button>
+          </div>
+          <div class="modal-body">
+            <form id="questionForm">
+              <div class="mb-3">
+                <label class="form-label fw-bold"
+                  >Nội dung câu hỏi <span class="text-danger">*</span></label
+                >
+                <textarea
+                  id="qContent"
+                  class="form-control"
+                  rows="3"
+                  required
+                  placeholder="Nhập nội dung câu hỏi..."
+                ></textarea>
+              </div>
+
+              <label class="form-label fw-bold">Các phương án trả lời:</label>
+              <div class="row g-3 mb-4">
+                <div class="col-md-6">
+                  <div class="input-group">
+                    <span class="input-group-text fw-bold text-primary bg-light"
+                      >A</span
+                    >
+                    <input
+                      type="text"
+                      id="optA"
+                      class="form-control"
+                      required
+                      placeholder="Nhập đáp án A"
+                    />
+                  </div>
+                </div>
+                <div class="col-md-6">
+                  <div class="input-group">
+                    <span class="input-group-text fw-bold text-primary bg-light"
+                      >B</span
+                    >
+                    <input
+                      type="text"
+                      id="optB"
+                      class="form-control"
+                      required
+                      placeholder="Nhập đáp án B"
+                    />
+                  </div>
+                </div>
+                <div class="col-md-6">
+                  <div class="input-group">
+                    <span class="input-group-text fw-bold text-primary bg-light"
+                      >C</span
+                    >
+                    <input
+                      type="text"
+                      id="optC"
+                      class="form-control"
+                      required
+                      placeholder="Nhập đáp án C"
+                    />
+                  </div>
+                </div>
+                <div class="col-md-6">
+                  <div class="input-group">
+                    <span class="input-group-text fw-bold text-primary bg-light"
+                      >D</span
+                    >
+                    <input
+                      type="text"
+                      id="optD"
+                      class="form-control"
+                      required
+                      placeholder="Nhập đáp án D"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div class="alert alert-light border">
+                <label class="form-label fw-bold me-3">Chọn đáp án ĐÚNG:</label>
+                <div class="form-check form-check-inline">
+                  <input
+                    class="form-check-input"
+                    type="radio"
+                    name="correctOpt"
+                    value="A"
+                    checked
+                  />
+                  <label class="fw-bold">A</label>
+                </div>
+                <div class="form-check form-check-inline">
+                  <input
+                    class="form-check-input"
+                    type="radio"
+                    name="correctOpt"
+                    value="B"
+                  />
+                  <label class="fw-bold">B</label>
+                </div>
+                <div class="form-check form-check-inline">
+                  <input
+                    class="form-check-input"
+                    type="radio"
+                    name="correctOpt"
+                    value="C"
+                  />
+                  <label class="fw-bold">C</label>
+                </div>
+                <div class="form-check form-check-inline">
+                  <input
+                    class="form-check-input"
+                    type="radio"
+                    name="correctOpt"
+                    value="D"
+                  />
+                  <label class="fw-bold">D</label>
+                </div>
+              </div>
+            </form>
+          </div>
+          <div class="modal-footer">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              data-bs-dismiss="modal"
+            >
+              Đóng
+            </button>
+            <button
+              type="button"
+              class="btn btn-primary px-4"
+              onclick="submitQuestion()"
+            >
+              Lưu Câu Hỏi
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+      // 1. Kiểm tra xác thực
+      const teacherId = localStorage.getItem("teacherId");
+      const teacherName = localStorage.getItem("fullName");
+
+      if (!teacherId) {
+        window.location.href = "login.html";
+      }
+      if (teacherName) {
+        document.getElementById("navTeacherName").innerText = teacherName;
+      }
+
+      // Lấy ID bài thi
+      const urlParams = new URLSearchParams(window.location.search);
+      const examId = urlParams.get("id");
+      if (!examId) {
+        alert("Không tìm thấy mã bài thi!");
+        window.location.href = "dashboard.html";
+      }
+
+      // Cập nhật link cho các nút tắt
+      document.getElementById("btnMonitor").href = `monitor.html?id=${examId}`;
+      document.getElementById("btnResults").href =
+        `exam-results.html?id=${examId}`;
+
+      // Chạy dữ liệu
+      loadExamInfo();
+      loadQuestions();
+
+      // --- HÀM 1: Tải thông tin đề thi ---
+      async function loadExamInfo() {
+        try {
+          const res = await fetch("http://localhost:5000/api/Exams");
+          const exams = await res.json();
+          const exam = exams.find((e) => e.examId == examId);
+
+          if (exam) {
+            document.getElementById("examTitle").innerText = exam.title;
+            document.getElementById("examCode").innerText =
+              "Mã đề: #" + exam.examCode;
+          }
+        } catch (error) {
+          console.error("Lỗi tải thông tin đề:", error);
+        }
+      }
+
+      // --- HÀM 2: Tải danh sách câu hỏi ---
+      async function loadQuestions() {
+        try {
+          const res = await fetch(
+            `http://localhost:5000/api/Questions/ByExam/${examId}`,
+          );
+          const container = document.getElementById("questionsList");
+          container.innerHTML = "";
+
+          if (!res.ok) {
+            // Nếu lỗi (thường là 404 khi chưa có câu hỏi)
+            container.innerHTML = `
+                        <div class="text-center py-5">
+                            <h5 class="text-muted">📭 Đề thi này chưa có câu hỏi nào</h5>
+                            <button class="btn btn-sm btn-outline-primary mt-2" data-bs-toggle="modal" data-bs-target="#addQuestionModal">
+                                + Thêm câu đầu tiên ngay
+                            </button>
+                        </div>`;
+            document.getElementById("questionCount").innerText = "0 câu hỏi";
+            return;
+          }
+
+          const questions = await res.json();
+          document.getElementById("questionCount").innerText =
+            `${questions.length} câu hỏi`;
+
+          if (questions.length === 0) {
+            container.innerHTML =
+              '<p class="text-center text-muted py-4">Danh sách trống.</p>';
+            return;
+          }
+
+          questions.forEach((q, index) => {
+            // Xác định đáp án đúng để tô màu
+            const isA =
+              q.correctOption === "A"
+                ? "text-success fw-bold bg-light border-success"
+                : "text-muted";
+            const isB =
+              q.correctOption === "B"
+                ? "text-success fw-bold bg-light border-success"
+                : "text-muted";
+            const isC =
+              q.correctOption === "C"
+                ? "text-success fw-bold bg-light border-success"
+                : "text-muted";
+            const isD =
+              q.correctOption === "D"
+                ? "text-success fw-bold bg-light border-success"
+                : "text-muted";
+
+            const html = `
+                        <div class="card mb-3 border hover-shadow">
+                            <div class="card-body">
+                                <div class="d-flex justify-content-between align-items-start">
+                                    <h6 class="fw-bold text-primary mb-3">Câu ${index + 1}: <span class="text-dark">${q.content}</span></h6>
+                                    <button class="btn btn-sm btn-outline-danger" onclick="deleteQuestion(${q.questionId})">🗑️ Xóa</button>
+                                </div>
+                                <div class="row g-2">
+                                    <div class="col-md-6"><div class="p-2 border rounded ${isA}">A. ${q.optionA}</div></div>
+                                    <div class="col-md-6"><div class="p-2 border rounded ${isB}">B. ${q.optionB}</div></div>
+                                    <div class="col-md-6"><div class="p-2 border rounded ${isC}">C. ${q.optionC}</div></div>
+                                    <div class="col-md-6"><div class="p-2 border rounded ${isD}">D. ${q.optionD}</div></div>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+            container.innerHTML += html;
+          });
+        } catch (err) {
+          console.error(err);
+          document.getElementById("questionsList").innerHTML =
+            '<p class="text-center text-danger">Lỗi kết nối Server!</p>';
+        }
+      }
+
+      // --- HÀM 3: Thêm câu hỏi ---
+      async function submitQuestion() {
+        const data = {
+          examId: parseInt(examId),
+          content: document.getElementById("qContent").value,
+          optionA: document.getElementById("optA").value,
+          optionB: document.getElementById("optB").value,
+          optionC: document.getElementById("optC").value,
+          optionD: document.getElementById("optD").value,
+          correctOption: document.querySelector(
+            'input[name="correctOpt"]:checked',
+          ).value,
+        };
+
+        if (!data.content || !data.optionA || !data.optionB) {
+          alert("Vui lòng nhập đầy đủ nội dung và ít nhất 2 đáp án A, B.");
+          return;
+        }
+
+        try {
+          const res = await fetch("http://localhost:5000/api/Questions", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(data),
+          });
+
+          if (res.ok) {
+            // Reset form và đóng modal
+            document.getElementById("questionForm").reset();
+            bootstrap.Modal.getInstance(
+              document.getElementById("addQuestionModal"),
+            ).hide();
+
+            // Load lại danh sách
+            loadQuestions();
+          } else {
+            alert("Lỗi khi thêm câu hỏi!");
+          }
+        } catch (err) {
+          console.error(err);
+          alert("Lỗi kết nối Server");
+        }
+      }
+
+      // --- HÀM 4: Xóa câu hỏi ---
+      async function deleteQuestion(id) {
+        if (!confirm("Bạn có chắc chắn muốn xóa câu hỏi này không?")) return;
+
+        try {
+          const res = await fetch(`http://localhost:5000/api/Questions/${id}`, {
+            method: "DELETE",
+          });
+          if (res.ok) {
+            loadQuestions();
+          } else {
+            alert("Không thể xóa câu hỏi này.");
+          }
+        } catch (err) {
+          console.error(err);
+          alert("Lỗi kết nối!");
+        }
+      }
+
+      function logout() {
+        localStorage.clear();
+        window.location.href = "login.html";
+      }
+    </script>
+  </body>
+</html>

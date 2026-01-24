@@ -8,47 +8,119 @@
       href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
       rel="stylesheet"
     />
+    <style>
+      body {
+        background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+        height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .login-card {
+        width: 100%;
+        max-width: 400px;
+        border-radius: 15px;
+        overflow: hidden;
+        box-shadow: 0 15px 30px rgba(0, 0, 0, 0.2);
+      }
+      .card-header {
+        background: white;
+        border-bottom: none;
+        padding-top: 30px;
+        text-align: center;
+      }
+      .logo {
+        font-size: 2rem;
+        font-weight: bold;
+        color: #1e3c72;
+      }
+    </style>
   </head>
-  <body
-    class="bg-light d-flex align-items-center justify-content-center"
-    style="height: 100vh"
-  >
-    <div class="card shadow p-4" style="width: 400px">
-      <h3 class="text-center mb-4 text-primary">ExamSafe Login</h3>
-
-      <div class="mb-3">
-        <label>Email</label>
-        <input
-          type="email"
-          id="email"
-          class="form-control"
-          value="admin@test.com"
-        />
+  <body>
+    <div class="card login-card border-0">
+      <div class="card-header">
+        <div class="logo">🛡️ ExamSafe</div>
+        <p class="text-muted small">Hệ thống quản lý thi trực tuyến</p>
       </div>
 
-      <div class="mb-3">
-        <label>Mật khẩu</label>
-        <input
-          type="password"
-          id="password"
-          class="form-control"
-          value="123456"
-        />
+      <div class="card-body p-4">
+        <h5 class="text-center mb-4 fw-bold text-dark">Đăng nhập Giáo viên</h5>
+
+        <form onsubmit="login(event)">
+          <div class="mb-3">
+            <label class="form-label fw-bold">Email</label>
+            <input
+              type="email"
+              id="email"
+              class="form-control form-control-lg"
+              value="admin@test.com"
+              required
+              placeholder="name@example.com"
+            />
+          </div>
+
+          <div class="mb-4">
+            <label class="form-label fw-bold">Mật khẩu</label>
+            <input
+              type="password"
+              id="password"
+              class="form-control form-control-lg"
+              value="123456"
+              required
+              placeholder="******"
+            />
+          </div>
+
+          <button
+            type="submit"
+            id="btnLogin"
+            class="btn btn-primary w-100 btn-lg fw-bold shadow-sm"
+          >
+            <span
+              id="spinner"
+              class="spinner-border spinner-border-sm me-2 d-none"
+              role="status"
+            ></span>
+            ĐĂNG NHẬP
+          </button>
+
+          <p
+            id="message"
+            class="text-danger mt-3 text-center fw-bold small"
+          ></p>
+        </form>
       </div>
 
-      <button onclick="login()" class="btn btn-primary w-100">Đăng Nhập</button>
-      <p id="message" class="text-danger mt-2 text-center"></p>
+      <div class="card-footer bg-light text-center py-3">
+        <a
+          href="index.html"
+          class="text-decoration-none text-secondary fw-bold small"
+        >
+          &larr; Quay lại Trang chủ (Dành cho Sinh viên)
+        </a>
+      </div>
     </div>
 
     <script>
-      async function login() {
-        // 1. Lấy thông tin từ ô nhập
-        const email = document.getElementById("email").value;
-        const password = document.getElementById("password").value;
+      async function login(event) {
+        // Ngăn chặn reload trang mặc định của Form
+        event.preventDefault();
+
+        // 1. Lấy thông tin
+        const email = document.getElementById("email").value.trim();
+        const password = document.getElementById("password").value.trim();
         const msg = document.getElementById("message");
+        const btn = document.getElementById("btnLogin");
+        const spinner = document.getElementById("spinner");
+
+        // Reset trạng thái
+        msg.innerText = "";
+        btn.disabled = true;
+        spinner.classList.remove("d-none");
 
         // 2. Gửi lên Server (Backend)
         try {
+          // Client gửi HTTP POST request
           const response = await fetch("http://localhost:5000/api/Auth/Login", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -58,13 +130,31 @@
           // 3. Xử lý kết quả
           if (response.ok) {
             const data = await response.json();
-            alert("Đăng nhập thành công! Xin chào thầy: " + data.fullName);
-            // Sau này sẽ chuyển trang ở đây
+
+            // Lưu thông tin vào bộ nhớ trình duyệt
+            localStorage.setItem("teacherId", data.teacherId);
+            localStorage.setItem("fullName", data.fullName);
+
+            // Chuyển hướng sang Dashboard
+            window.location.href = "dashboard.html";
           } else {
-            msg.innerText = "Đăng nhập thất bại. Kiểm tra lại mật khẩu!";
+            const errText = await response.text();
+            // Đôi khi server trả về chuỗi text thuần, đôi khi là json
+            try {
+              const errJson = JSON.parse(errText);
+              msg.innerText = "❌ " + (errJson.message || "Đăng nhập thất bại");
+            } catch {
+              msg.innerText = "❌ Đăng nhập thất bại. Kiểm tra lại thông tin!";
+            }
+
+            btn.disabled = false;
+            spinner.classList.add("d-none");
           }
         } catch (error) {
-          msg.innerText = "Lỗi kết nối Server! (Server có đang chạy không?)";
+          console.error(error);
+          msg.innerText = "⚠️ Lỗi kết nối Server! (Server có đang chạy không?)";
+          btn.disabled = false;
+          spinner.classList.add("d-none");
         }
       }
     </script>

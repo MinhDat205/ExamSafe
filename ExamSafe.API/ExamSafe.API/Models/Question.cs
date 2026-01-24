@@ -23,5 +23,4 @@ public partial class Question
 
     public virtual Exam? Exam { get; set; }
 
-    public virtual ICollection<Studentanswer> Studentanswers { get; set; } = new List<Studentanswer>();
 }
