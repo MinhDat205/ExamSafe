@@ -26,12 +26,10 @@
           color: black;
         }
       }
-
       .warning-mode {
         animation: blink-red 1s infinite;
         border: 2px solid red !important;
       }
-
       .status-badge {
         font-size: 0.9rem;
       }
@@ -41,15 +39,15 @@
     <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm mb-4">
       <div class="container-fluid px-5">
         <a class="navbar-brand fw-bold" href="dashboard.html"
-          >🛡️ ExamSafe Monitor</a
+          >ExamSafe Monitor</a
         >
         <div class="d-flex align-items-center">
           <span class="text-white me-3 d-none d-md-block"
             >Xin chào, <b id="navTeacherName">...</b></span
           >
-          <a href="dashboard.html" class="btn btn-sm btn-outline-light me-2">
-            &larr; Dashboard
-          </a>
+          <a href="dashboard.html" class="btn btn-sm btn-outline-light me-2"
+            >&larr; Dashboard</a
+          >
           <button
             onclick="logout()"
             class="btn btn-sm btn-light text-primary fw-bold"
@@ -128,7 +126,6 @@
         window.location.href = "dashboard.html";
       }
 
-      // Danh sách sinh viên cục bộ
       let students = {};
 
       // 2. Kết nối SignalR
@@ -137,46 +134,23 @@
         .withAutomaticReconnect()
         .build();
 
-      // --- CÁC SỰ KIỆN LẮNG NGHE ---
-
-      // A. Có sinh viên vào phòng thi
+      // --- SIGNALR EVENTS ---
       connection.on("StudentJoined", (name, code) => {
         addOrUpdateStudent(name, code);
         updateOnlineCount();
       });
 
-      // B. Có sinh viên VI PHẠM (Rời tab)
       connection.on("ReceiveViolation", (name, code) => {
         if (!students[code]) addOrUpdateStudent(name, code);
-
         students[code].violations++;
-
-        const row = document.getElementById(`row_${code}`);
-        const cellViol = document.getElementById(`viol_${code}`);
-
-        if (row && cellViol) {
-          cellViol.innerText = students[code].violations;
-          row.classList.add("warning-mode"); // Nhấp nháy
-          document.getElementById(`status_${code}`).innerHTML =
-            `<span class="badge bg-danger">⚠️ CẢNH BÁO RỜI TAB</span>`;
-        }
+        updateRowUI(code);
       });
 
-      // C. Có sinh viên nộp bài
       connection.on("ReceiveSubmission", (name, code, score) => {
         if (!students[code]) addOrUpdateStudent(name, code);
-
         students[code].status = "SUBMITTED";
         students[code].score = score;
-
-        const row = document.getElementById(`row_${code}`);
-        if (row) {
-          row.classList.remove("warning-mode");
-          row.classList.add("table-success");
-          document.getElementById(`status_${code}`).innerHTML =
-            `<span class="badge bg-success">Đã nộp bài</span>`;
-          document.getElementById(`score_${code}`).innerText = score.toFixed(2);
-        }
+        updateRowUI(code);
       });
 
       // --- KHỞI TẠO ---
@@ -184,28 +158,25 @@
 
       async function startConnection() {
         try {
-          // Lấy tên đề thi
           const res = await fetch("http://localhost:5000/api/Exams");
           const data = await res.json();
-          const ex = data.find((e) => e.examId == examId);
-          if (ex) document.getElementById("examTitle").innerText = ex.title;
+          // Tìm examId (chấp nhận cả hoa và thường)
+          const ex = data.find((e) => (e.ExamId || e.examId) == examId);
+          if (ex)
+            document.getElementById("examTitle").innerText =
+              ex.Title || ex.title;
 
-          // Load dữ liệu cũ từ Database
           await loadExistingAttempts();
 
-          // Bắt đầu Socket
           await connection.start();
           console.log("Connected SignalR");
 
-          // Cập nhật trạng thái UI
           document.getElementById("connectionStatus").innerText =
             "🟢 Trực tuyến";
           document.getElementById("connectionStatus").className =
             "text-success fw-bold";
 
-          // Tham gia phòng
-          await connection.invoke("JoinExamGroup", examId);
-
+          await connection.invoke("JoinExamGroup", examId.toString());
           document.getElementById("waitingMsg").style.display = "none";
         } catch (err) {
           console.error(err);
@@ -213,10 +184,10 @@
             "🔴 Mất kết nối Server";
           document.getElementById("connectionStatus").className =
             "text-danger fw-bold";
-          alert("Lỗi kết nối đến máy chủ giám sát (Backend port 5000)!");
         }
       }
 
+      // --- [QUAN TRỌNG] HÀM ĐÃ SỬA ĐỂ BẮT ĐÚNG TRẠNG THÁI ---
       async function loadExistingAttempts() {
         try {
           const res = await fetch(
@@ -226,23 +197,30 @@
             const attempts = await res.json();
 
             attempts.forEach((a) => {
-              // --- SỬA TẠI ĐÂY: Đọc đúng biến viết Hoa ---
-              // Server trả về ViolationCount (Hoa), Mssv (Hoa)...
+              // 1. Lấy MSSV (Hoa hoặc thường)
+              const code = a.Mssv || a.mssv;
 
-              const code = a.Mssv || a.mssv; // Lấy Mssv
+              // 2. Lấy Status (Hoa hoặc thường)
+              // Nếu DB lưu "SUBMITTED" thì lấy, không thì check ngày nộp
+              const statusRaw = a.Status || a.status;
+              const isSubmitted =
+                statusRaw === "SUBMITTED" || a.SubmittedAt || a.submittedAt;
 
               students[code] = {
                 name: a.FullName || a.fullName,
 
-                // QUAN TRỌNG NHẤT: Sửa a.violationCount thành a.ViolationCount
+                // Bắt cả ViolationCount lẫn violationCount
                 violations: a.ViolationCount || a.violationCount || 0,
 
-                status: a.SubmittedAt ? "SUBMITTED" : "DOING",
-                score: a.TotalScore || 0,
+                // Logic trạng thái chuẩn xác
+                status: isSubmitted ? "SUBMITTED" : "DOING",
+
+                // Bắt cả TotalScore lẫn totalScore
+                score:
+                  a.TotalScore !== undefined ? a.TotalScore : a.totalScore || 0,
               };
               renderRow(code);
             });
-
             updateOnlineCount();
           }
         } catch (err) {
@@ -262,43 +240,56 @@
         renderRow(code);
       }
 
+      // Hàm vẽ dòng (Tạo mới)
       function renderRow(code) {
         const s = students[code];
         const tbody = document.getElementById("monitorList");
         let row = document.getElementById(`row_${code}`);
 
-        // Trạng thái hiển thị
-        let statusBadge = `<span class="badge bg-primary">Đang làm bài</span>`;
-        let scoreText = "--";
-        let rowClass = "";
-
-        if (s.status === "SUBMITTED") {
-          statusBadge = `<span class="badge bg-success">Đã nộp bài</span>`;
-          scoreText = s.score;
-          rowClass = "table-success";
-        } else if (s.violations > 0) {
-          statusBadge = `<span class="badge bg-danger">⚠️ Cảnh báo (${s.violations})</span>`;
-          rowClass = "warning-mode";
-        }
-
-        // Nếu chưa có dòng thì tạo mới
         if (!row) {
           const html = `
-                    <tr id="row_${code}" class="${rowClass}">
-                        <td class="fw-bold">${code}</td>
-                        <td>${s.name}</td>
-                        <td id="status_${code}">${statusBadge}</td>
-                        <td id="viol_${code}" class="fw-bold fs-5 text-danger">${s.violations}</td>
-                        <td id="score_${code}" class="fw-bold">${scoreText}</td>
-                    </tr>
-                `;
+            <tr id="row_${code}">
+                <td class="fw-bold">${code}</td>
+                <td>${s.name}</td>
+                <td id="status_${code}">Loading...</td>
+                <td id="viol_${code}" class="fw-bold fs-5 text-danger">0</td>
+                <td id="score_${code}" class="fw-bold">--</td>
+            </tr>`;
           tbody.innerHTML += html;
+        }
+        // Gọi hàm update UI để hiển thị đúng trạng thái
+        updateRowUI(code);
+      }
+
+      // Hàm cập nhật giao diện dòng (Tách riêng để dễ quản lý)
+      function updateRowUI(code) {
+        const s = students[code];
+        const row = document.getElementById(`row_${code}`);
+        if (!row) return;
+
+        const cellStatus = document.getElementById(`status_${code}`);
+        const cellViol = document.getElementById(`viol_${code}`);
+        const cellScore = document.getElementById(`score_${code}`);
+
+        // Reset class
+        row.className = "";
+
+        // 1. Xử lý Trạng thái & Điểm
+        if (s.status === "SUBMITTED") {
+          cellStatus.innerHTML = `<span class="badge bg-success">Đã nộp bài</span>`;
+          cellScore.innerText =
+            typeof s.score === "number" ? s.score.toFixed(2) : s.score;
+          row.classList.add("table-success");
         } else {
-          // Update class nếu cần
-          row.className = rowClass; // Reset class
-          if (s.violations > 0 && s.status !== "SUBMITTED")
-            row.classList.add("warning-mode");
-          if (s.status === "SUBMITTED") row.classList.add("table-success");
+          cellStatus.innerHTML = `<span class="badge bg-primary">Đang làm bài</span>`;
+          cellScore.innerText = "--";
+        }
+
+        // 2. Xử lý Vi phạm
+        cellViol.innerText = s.violations;
+        if (s.violations > 0 && s.status !== "SUBMITTED") {
+          cellStatus.innerHTML = `<span class="badge bg-danger">⚠️ Cảnh báo (${s.violations})</span>`;
+          row.classList.add("warning-mode"); // Nhấp nháy
         }
       }
 

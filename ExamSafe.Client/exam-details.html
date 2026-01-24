@@ -16,9 +16,9 @@
           >ExamSafe Manager</a
         >
         <div class="d-flex align-items-center">
-          <span class="text-white me-3 d-none d-md-block"
-            >Xin chào, <b id="navTeacherName">...</b></span
-          >
+          <span class="text-white me-3 d-none d-md-block">
+            Xin chào, <b id="navTeacherName">...</b>
+          </span>
           <a href="dashboard.html" class="btn btn-sm btn-outline-light me-2">
             &larr; Dashboard
           </a>
@@ -48,24 +48,9 @@
             >
           </div>
           <div class="d-flex gap-2 mt-2 mt-md-0">
-            <a
-              href="#"
-              id="btnMonitor"
-              target="_blank"
-              class="btn btn-outline-danger"
-              >📡 Giám sát</a
-            >
-            <a
-              href="#"
-              id="btnResults"
-              class="btn btn-outline-warning text-dark"
-              >📊 Xem điểm</a
-            >
-
             <button
               class="btn btn-success fw-bold px-4"
-              data-bs-toggle="modal"
-              data-bs-target="#addQuestionModal"
+              onclick="openAddModal()"
             >
               + Thêm Câu Hỏi
             </button>
@@ -86,11 +71,11 @@
       </div>
     </div>
 
-    <div class="modal fade" id="addQuestionModal" tabindex="-1">
+    <div class="modal fade" id="questionModal" tabindex="-1">
       <div class="modal-dialog modal-lg">
         <div class="modal-content">
           <div class="modal-header bg-primary text-white">
-            <h5 class="modal-title">Thêm Câu Hỏi Mới</h5>
+            <h5 class="modal-title" id="modalTitle">Thêm Câu Hỏi Mới</h5>
             <button
               type="button"
               class="btn-close btn-close-white"
@@ -225,6 +210,7 @@
             <button
               type="button"
               class="btn btn-primary px-4"
+              id="btnSaveQuestion"
               onclick="submitQuestion()"
             >
               Lưu Câu Hỏi
@@ -236,18 +222,16 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-      // 1. Kiểm tra xác thực
+      // ==============================================
+      // 1. KHỞI TẠO & CHECK AUTH
+      // ==============================================
       const teacherId = localStorage.getItem("teacherId");
       const teacherName = localStorage.getItem("fullName");
 
-      if (!teacherId) {
-        window.location.href = "login.html";
-      }
-      if (teacherName) {
+      if (!teacherId) window.location.href = "login.html";
+      if (teacherName)
         document.getElementById("navTeacherName").innerText = teacherName;
-      }
 
-      // Lấy ID bài thi
       const urlParams = new URLSearchParams(window.location.search);
       const examId = urlParams.get("id");
       if (!examId) {
@@ -255,33 +239,38 @@
         window.location.href = "dashboard.html";
       }
 
-      // Cập nhật link cho các nút tắt
-      document.getElementById("btnMonitor").href = `monitor.html?id=${examId}`;
-      document.getElementById("btnResults").href =
-        `exam-results.html?id=${examId}`;
+      // [ĐÃ XÓA] Code set link cho nút Monitor và Results để tránh lỗi JS
 
-      // Chạy dữ liệu
+      // Biến toàn cục
+      let editingQuestionId = null; // null = Thêm mới, ID = Đang sửa
+      let allQuestions = []; // Cache danh sách câu hỏi
+
+      // Chạy ngay khi tải trang
       loadExamInfo();
       loadQuestions();
 
-      // --- HÀM 1: Tải thông tin đề thi ---
+      // ==============================================
+      // 2. CÁC HÀM TẢI DỮ LIỆU
+      // ==============================================
+
+      // Tải thông tin đề thi (Tiêu đề, Mã đề...)
       async function loadExamInfo() {
         try {
           const res = await fetch("http://localhost:5000/api/Exams");
           const exams = await res.json();
-          const exam = exams.find((e) => e.examId == examId);
-
+          const exam = exams.find((e) => (e.ExamId || e.examId) == examId);
           if (exam) {
-            document.getElementById("examTitle").innerText = exam.title;
+            document.getElementById("examTitle").innerText =
+              exam.Title || exam.title;
             document.getElementById("examCode").innerText =
-              "Mã đề: #" + exam.examCode;
+              "Mã đề: #" + (exam.ExamCode || exam.examCode);
           }
         } catch (error) {
           console.error("Lỗi tải thông tin đề:", error);
         }
       }
 
-      // --- HÀM 2: Tải danh sách câu hỏi ---
+      // Tải danh sách câu hỏi
       async function loadQuestions() {
         try {
           const res = await fetch(
@@ -291,63 +280,74 @@
           container.innerHTML = "";
 
           if (!res.ok) {
-            // Nếu lỗi (thường là 404 khi chưa có câu hỏi)
-            container.innerHTML = `
-                        <div class="text-center py-5">
-                            <h5 class="text-muted">📭 Đề thi này chưa có câu hỏi nào</h5>
-                            <button class="btn btn-sm btn-outline-primary mt-2" data-bs-toggle="modal" data-bs-target="#addQuestionModal">
-                                + Thêm câu đầu tiên ngay
-                            </button>
-                        </div>`;
+            // Trường hợp chưa có câu hỏi hoặc lỗi
+            container.innerHTML = `<div class="text-center py-5"><h5 class="text-muted">📭 Đề thi chưa có câu hỏi</h5><button class="btn btn-sm btn-outline-primary mt-2" onclick="openAddModal()">+ Thêm câu đầu tiên</button></div>`;
             document.getElementById("questionCount").innerText = "0 câu hỏi";
             return;
           }
 
-          const questions = await res.json();
+          allQuestions = await res.json();
           document.getElementById("questionCount").innerText =
-            `${questions.length} câu hỏi`;
+            `${allQuestions.length} câu hỏi`;
 
-          if (questions.length === 0) {
+          if (allQuestions.length === 0) {
             container.innerHTML =
               '<p class="text-center text-muted py-4">Danh sách trống.</p>';
             return;
           }
 
-          questions.forEach((q, index) => {
-            // Xác định đáp án đúng để tô màu
-            const isA =
-              q.correctOption === "A"
-                ? "text-success fw-bold bg-light border-success"
-                : "text-muted";
-            const isB =
-              q.correctOption === "B"
-                ? "text-success fw-bold bg-light border-success"
-                : "text-muted";
-            const isC =
-              q.correctOption === "C"
-                ? "text-success fw-bold bg-light border-success"
-                : "text-muted";
-            const isD =
-              q.correctOption === "D"
-                ? "text-success fw-bold bg-light border-success"
-                : "text-muted";
+          // Render từng câu hỏi
+          allQuestions.forEach((q, index) => {
+            // Xử lý Hoa/Thường
+            const content = q.Content || q.content;
+            const qId = q.QuestionId || q.questionId;
+            const correctOpt = q.CorrectOption || q.correctOption;
+            const opts = {
+              A: q.OptionA || q.optionA,
+              B: q.OptionB || q.optionB,
+              C: q.OptionC || q.optionC,
+              D: q.OptionD || q.optionD,
+            };
+
+            // Tô màu đáp án đúng
+            const styles = {
+              A:
+                correctOpt === "A"
+                  ? "text-success fw-bold bg-light border-success"
+                  : "text-muted",
+              B:
+                correctOpt === "B"
+                  ? "text-success fw-bold bg-light border-success"
+                  : "text-muted",
+              C:
+                correctOpt === "C"
+                  ? "text-success fw-bold bg-light border-success"
+                  : "text-muted",
+              D:
+                correctOpt === "D"
+                  ? "text-success fw-bold bg-light border-success"
+                  : "text-muted",
+            };
 
             const html = `
-                        <div class="card mb-3 border hover-shadow">
-                            <div class="card-body">
-                                <div class="d-flex justify-content-between align-items-start">
-                                    <h6 class="fw-bold text-primary mb-3">Câu ${index + 1}: <span class="text-dark">${q.content}</span></h6>
-                                    <button class="btn btn-sm btn-outline-danger" onclick="deleteQuestion(${q.questionId})">🗑️ Xóa</button>
-                                </div>
-                                <div class="row g-2">
-                                    <div class="col-md-6"><div class="p-2 border rounded ${isA}">A. ${q.optionA}</div></div>
-                                    <div class="col-md-6"><div class="p-2 border rounded ${isB}">B. ${q.optionB}</div></div>
-                                    <div class="col-md-6"><div class="p-2 border rounded ${isC}">C. ${q.optionC}</div></div>
-                                    <div class="col-md-6"><div class="p-2 border rounded ${isD}">D. ${q.optionD}</div></div>
-                                </div>
+                <div class="card mb-3 border hover-shadow">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <h6 class="fw-bold text-primary mb-3">Câu ${index + 1}: <span class="text-dark">${content}</span></h6>
+                            <div>
+                                <button class="btn btn-sm btn-outline-primary me-2" onclick="openEditModal(${qId})">✏️ Sửa</button>
+                                <button class="btn btn-sm btn-outline-danger" onclick="deleteQuestion(${qId})">🗑️ Xóa</button>
                             </div>
                         </div>
-                    `;
+                        <div class="row g-2">
+                            <div class="col-md-6"><div class="p-2 border rounded ${styles.A}">A. ${opts.A}</div></div>
+                            <div class="col-md-6"><div class="p-2 border rounded ${styles.B}">B. ${opts.B}</div></div>
+                            <div class="col-md-6"><div class="p-2 border rounded ${styles.C}">C. ${opts.C}</div></div>
+                            <div class="col-md-6"><div class="p-2 border rounded ${styles.D}">D. ${opts.D}</div></div>
+                        </div>
+                    </div>
+                </div>
+            `;
             container.innerHTML += html;
           });
         } catch (err) {
@@ -357,43 +357,112 @@
         }
       }
 
-      // --- HÀM 3: Thêm câu hỏi ---
-      async function submitQuestion() {
-        const data = {
-          examId: parseInt(examId),
-          content: document.getElementById("qContent").value,
-          optionA: document.getElementById("optA").value,
-          optionB: document.getElementById("optB").value,
-          optionC: document.getElementById("optC").value,
-          optionD: document.getElementById("optD").value,
-          correctOption: document.querySelector(
-            'input[name="correctOpt"]:checked',
-          ).value,
-        };
+      // ==============================================
+      // 3. LOGIC MODAL (THÊM / SỬA)
+      // ==============================================
 
-        if (!data.content || !data.optionA || !data.optionB) {
-          alert("Vui lòng nhập đầy đủ nội dung và ít nhất 2 đáp án A, B.");
+      // Mở Modal để Thêm Mới
+      function openAddModal() {
+        editingQuestionId = null; // Reset về mode Thêm
+        document.getElementById("questionForm").reset();
+        document.getElementById("modalTitle").innerText = "Thêm Câu Hỏi Mới";
+        document.getElementById("btnSaveQuestion").innerText = "Lưu Câu Hỏi";
+        document.querySelector('input[value="A"]').checked = true;
+
+        new bootstrap.Modal(document.getElementById("questionModal")).show();
+      }
+
+      // Mở Modal để Sửa
+      function openEditModal(id) {
+        editingQuestionId = id; // Set về mode Sửa
+        const q = allQuestions.find(
+          (x) => (x.QuestionId || x.questionId) == id,
+        );
+
+        if (!q) {
+          alert("Không tìm thấy dữ liệu câu hỏi!");
           return;
         }
 
+        // Điền dữ liệu cũ vào form
+        document.getElementById("qContent").value = q.Content || q.content;
+        document.getElementById("optA").value = q.OptionA || q.optionA;
+        document.getElementById("optB").value = q.OptionB || q.optionB;
+        document.getElementById("optC").value = q.OptionC || q.optionC;
+        document.getElementById("optD").value = q.OptionD || q.optionD;
+
+        // Chọn Radio đúng
+        const correct = q.CorrectOption || q.correctOption;
+        const radios = document.getElementsByName("correctOpt");
+        for (const radio of radios) {
+          if (radio.value === correct) radio.checked = true;
+        }
+
+        document.getElementById("modalTitle").innerText = "Cập Nhật Câu Hỏi";
+        document.getElementById("btnSaveQuestion").innerText = "Lưu Cập Nhật";
+
+        new bootstrap.Modal(document.getElementById("questionModal")).show();
+      }
+
+      // Xử lý nút LƯU
+      async function submitQuestion() {
+        const content = document.getElementById("qContent").value;
+        const optA = document.getElementById("optA").value;
+        const optB = document.getElementById("optB").value;
+        const optC = document.getElementById("optC").value;
+        const optD = document.getElementById("optD").value;
+        const correctOption = document.querySelector(
+          'input[name="correctOpt"]:checked',
+        ).value;
+
+        if (!content || !optA || !optB) {
+          alert("Vui lòng nhập nội dung và ít nhất 2 đáp án A, B.");
+          return;
+        }
+
+        const data = {
+          ExamId: parseInt(examId),
+          Content: content,
+          OptionA: optA,
+          OptionB: optB,
+          OptionC: optC,
+          OptionD: optD,
+          CorrectOption: correctOption,
+        };
+
+        // Quyết định URL và Method (POST hay PUT)
+        let url = "http://localhost:5000/api/Questions";
+        let method = "POST";
+
+        if (editingQuestionId) {
+          url = `http://localhost:5000/api/Questions/${editingQuestionId}`;
+          method = "PUT";
+          data.QuestionId = editingQuestionId; // Thêm ID vào body
+        }
+
         try {
-          const res = await fetch("http://localhost:5000/api/Questions", {
-            method: "POST",
+          const res = await fetch(url, {
+            method: method,
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(data),
           });
 
           if (res.ok) {
-            // Reset form và đóng modal
-            document.getElementById("questionForm").reset();
-            bootstrap.Modal.getInstance(
-              document.getElementById("addQuestionModal"),
-            ).hide();
+            // Đóng modal thủ công do Bootstrap đôi khi ko tự đóng mượt
+            const modalEl = document.getElementById("questionModal");
+            const modalInstance = bootstrap.Modal.getInstance(modalEl);
+            modalInstance.hide();
 
-            // Load lại danh sách
-            loadQuestions();
+            // Xóa backdrop (màn hình đen) nếu bị kẹt
+            const backdrop = document.querySelector(".modal-backdrop");
+            if (backdrop) backdrop.remove();
+            document.body.classList.remove("modal-open");
+            document.body.style = "";
+
+            loadQuestions(); // Tải lại danh sách
+            editingQuestionId = null;
           } else {
-            alert("Lỗi khi thêm câu hỏi!");
+            alert("Lỗi khi lưu! Vui lòng thử lại.");
           }
         } catch (err) {
           console.error(err);
@@ -401,7 +470,9 @@
         }
       }
 
-      // --- HÀM 4: Xóa câu hỏi ---
+      // ==============================================
+      // 4. CHỨC NĂNG XÓA
+      // ==============================================
       async function deleteQuestion(id) {
         if (!confirm("Bạn có chắc chắn muốn xóa câu hỏi này không?")) return;
 

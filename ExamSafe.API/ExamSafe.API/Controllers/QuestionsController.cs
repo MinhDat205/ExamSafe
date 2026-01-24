@@ -24,9 +24,12 @@ namespace ExamSafe.API.Controllers
                                           .Where(q => q.ExamId == examId)
                                           .ToListAsync();
 
+            // Lưu ý: Trả về danh sách rỗng [] tốt hơn là lỗi 404 nếu chưa có câu hỏi
+            // Nhưng giữ nguyên logic của bạn cũng không sao.
             if (questions == null || !questions.Any())
             {
-                return NotFound("Chưa có câu hỏi nào cho bài thi này.");
+                // return NotFound("Chưa có câu hỏi nào cho bài thi này.");
+                return Ok(new List<Question>()); // Trả về mảng rỗng để Frontend không báo lỗi
             }
 
             return questions;
@@ -37,7 +40,6 @@ namespace ExamSafe.API.Controllers
         [HttpPost]
         public async Task<ActionResult<Question>> PostQuestion(Question question)
         {
-            // Kiểm tra: Bài thi có tồn tại không?
             var examExists = await _context.Exams.AnyAsync(e => e.ExamId == question.ExamId);
             if (!examExists)
             {
@@ -50,7 +52,42 @@ namespace ExamSafe.API.Controllers
             return CreatedAtAction("GetQuestionsByExam", new { examId = question.ExamId }, question);
         }
 
-        // 3. Xóa câu hỏi (nếu nhập sai)
+        // ============================================================
+        // 3. [BỔ SUNG QUAN TRỌNG] Cập nhật câu hỏi (PUT)
+        // PUT: api/Questions/5
+        // ============================================================
+        [HttpPut("{id}")]
+        public async Task<IActionResult> UpdateQuestion(int id, Question question)
+        {
+            // Kiểm tra ID trên URL có khớp với ID trong body không
+            if (id != question.QuestionId)
+            {
+                return BadRequest("ID câu hỏi không khớp.");
+            }
+
+            // Báo cho Entity Framework biết đối tượng này đã bị sửa đổi
+            _context.Entry(question).State = EntityState.Modified;
+
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                if (!QuestionExists(id))
+                {
+                    return NotFound("Không tìm thấy câu hỏi để sửa.");
+                }
+                else
+                {
+                    throw;
+                }
+            }
+
+            return NoContent(); // Trả về 204 OK (Thành công)
+        }
+
+        // 4. Xóa câu hỏi
         // DELETE: api/Questions/5
         [HttpDelete("{id}")]
         public async Task<IActionResult> DeleteQuestion(int id)
@@ -65,6 +102,12 @@ namespace ExamSafe.API.Controllers
             await _context.SaveChangesAsync();
 
             return NoContent();
+        }
+
+        // Hàm phụ trợ: Kiểm tra câu hỏi có tồn tại không
+        private bool QuestionExists(int id)
+        {
+            return _context.Questions.Any(e => e.QuestionId == id);
         }
     }
 }

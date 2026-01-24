@@ -1,6 +1,8 @@
 ﻿using ExamSafe.API.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace ExamSafe.API.Controllers
 {
@@ -15,52 +17,108 @@ namespace ExamSafe.API.Controllers
             _context = context;
         }
 
-        // API Đăng nhập cho Giáo viên
-        // POST: api/Auth/Login
-        [HttpPost("Login")]
-        public async Task<ActionResult<Teacher>> Login(LoginRequest request)
+        // ==========================================
+        // 1. API ĐĂNG KÝ (Mới)
+        // POST: api/Auth/Register
+        // ==========================================
+        [HttpPost("Register")]
+        public async Task<IActionResult> Register([FromBody] RegisterRequest request)
         {
-            // 1. Tìm xem có Email này trong Database không
-            var teacher = await _context.Teachers
+            // 1. Kiểm tra dữ liệu đầu vào
+            if (string.IsNullOrEmpty(request.Email) || string.IsNullOrEmpty(request.Password))
+            {
+                return BadRequest(new { message = "Vui lòng nhập đầy đủ thông tin!" });
+            }
+
+            // 2. Kiểm tra Email đã tồn tại chưa
+            var existingTeacher = await _context.Teachers
                 .FirstOrDefaultAsync(t => t.Email == request.Email);
+
+            if (existingTeacher != null)
+            {
+                return BadRequest(new { message = "Email này đã được sử dụng!" });
+            }
+
+            // 3. Tạo tài khoản mới (MÃ HÓA MẬT KHẨU)
+            var newTeacher = new Teacher
+            {
+                FullName = request.FullName,
+                Email = request.Email,
+                PasswordHash = HashPassword(request.Password), // <-- Mã hóa tại đây
+                CreatedAt = DateTime.Now
+            };
+
+            _context.Teachers.Add(newTeacher);
+            await _context.SaveChangesAsync();
+
+            return Ok(new { message = "Đăng ký thành công!" });
+        }
+
+        // ==========================================
+        // 2. API ĐĂNG NHẬP (Đã cập nhật logic mã hóa)
+        // POST: api/Auth/Login
+        // ==========================================
+        [HttpPost("Login")]
+        public async Task<IActionResult> Login([FromBody] LoginRequest request)
+        {
+            // 1. Mã hóa mật khẩu người dùng nhập vào để so sánh
+            string inputHash = HashPassword(request.Password);
+
+            // 2. Tìm trong DB xem có ai khớp Email VÀ khớp Password đã mã hóa không
+            var teacher = await _context.Teachers
+                .FirstOrDefaultAsync(t => t.Email == request.Email && t.PasswordHash == inputHash);
 
             if (teacher == null)
             {
-                return NotFound("Email không tồn tại.");
+                // Trả về lỗi chung chung để bảo mật
+                return Unauthorized(new { message = "Sai email hoặc mật khẩu!" });
             }
 
-            // 2. Nếu có Email, kiểm tra Mật khẩu
-            // (Lưu ý: Thực tế phải mã hóa password, nhưng ở đây ta so sánh trực tiếp cho đơn giản)
-            if (teacher.PasswordHash != request.Password)
-            {
-                return BadRequest("Sai mật khẩu rồi thầy ơi!");
-            }
-
-            // 3. Nếu đúng hết -> Trả về thông tin giáo viên
+            // 3. Đăng nhập thành công -> Trả về JSON
             return Ok(new
             {
-                Message = "Đăng nhập thành công!",
-                TeacherId = teacher.TeacherId,
-                FullName = teacher.FullName,
-                Email = teacher.Email
+                message = "Đăng nhập thành công!",
+                teacherId = teacher.TeacherId,
+                fullName = teacher.FullName,
+                email = teacher.Email
             });
         }
 
-        // API Đăng ký nhanh (Để bạn tạo thêm tài khoản test nếu cần)
-        // POST: api/Auth/Register
-        [HttpPost("Register")]
-        public async Task<ActionResult<Teacher>> Register(Teacher teacher)
+        // ==========================================
+        // 3. CÁC HÀM PHỤ TRỢ (HELPER)
+        // ==========================================
+
+        // Hàm băm mật khẩu (SHA256)
+        private string HashPassword(string password)
         {
-            // Kiểm tra trùng email
-            if (await _context.Teachers.AnyAsync(t => t.Email == teacher.Email))
+            using (var sha256 = SHA256.Create())
             {
-                return BadRequest("Email này đã được đăng ký.");
+                // Chuyển chuỗi thành byte
+                var bytes = sha256.ComputeHash(Encoding.UTF8.GetBytes(password));
+
+                // Chuyển byte thành chuỗi Hex
+                var builder = new StringBuilder();
+                foreach (var b in bytes)
+                {
+                    builder.Append(b.ToString("x2"));
+                }
+                return builder.ToString();
             }
+        }
 
-            _context.Teachers.Add(teacher);
-            await _context.SaveChangesAsync();
+        // DTO: Class hứng dữ liệu Đăng ký
+        public class RegisterRequest
+        {
+            public string FullName { get; set; }
+            public string Email { get; set; }
+            public string Password { get; set; }
+        }
 
-            return Ok(teacher);
+        // DTO: Class hứng dữ liệu Đăng nhập
+        public class LoginRequest
+        {
+            public string Email { get; set; }
+            public string Password { get; set; }
         }
     }
 }
