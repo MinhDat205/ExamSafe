@@ -1,4 +1,4 @@
-# 🛡️ ExamSafe - Hệ Thống Thi Trực Tuyến & Giám Sát Real-time
+# ExamSafe - Hệ Thống Thi Trực Tuyến & Giám Sát Real-time
 
 ExamSafe là nền tảng thi trắc nghiệm trực tuyến tập trung vào tính năng bảo mật và giám sát thí sinh theo thời gian thực, được phát triển bằng ASP.NET Core và Vanilla JavaScript.
 
