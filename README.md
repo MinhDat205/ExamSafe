@@ -1,6 +1,5 @@
-# 🛡️ ExamSafe - Hệ Thống Thi Trực Tuyến & Chống Gian Lận Real-time
+# ExamSafe - Hệ Thống Thi Trực Tuyến & Chống Gian Lận Real-time
 
-![ExamSafe Banner](client/logo.png)
 
 [![.NET Core](https://img.shields.io/badge/.NET%20Core-6.0%2F7.0-purple)](https://dotnet.microsoft.com/)
 [![SignalR](https://img.shields.io/badge/Real--time-SignalR-blue)](https://dotnet.microsoft.com/apps/aspnet/signalr)
@@ -87,22 +86,6 @@
 2.  Mở file `index.html` hoặc chạy thông qua **Live Server** (Extension của VS Code).
 3.  **Lưu ý:** Đảm bảo các file `.html` đang trỏ đúng về địa chỉ API (mặc định là `http://localhost:5000`).
 
----
-
-## 📸 Hình Ảnh Demo (Screenshots)
-
-| Màn hình Đăng nhập | Dashboard Quản lý |
-|:---:|:---:|
-| ![Login](demo-images/login.png) | ![Dashboard](demo-images/dashboard.png) |
-
-| Màn hình Giám sát (Monitor) | Giao diện Làm bài |
-|:---:|:---:|
-| ![Monitor](demo-images/monitor.png) | ![Exam](demo-images/take-exam.png) |
-
-*(Lưu ý: Hãy thay thế đường dẫn ảnh bằng ảnh thực tế của dự án)*
-
----
-
 ## 🛡️ Cơ Chế Chống Gian Lận (Anti-Cheating Logic)
 
 Hệ thống sử dụng thuật toán **Debounce** kết hợp với các sự kiện trình duyệt để đảm bảo tính chính xác, tránh báo lỗi sai (False Positives):
@@ -113,16 +96,6 @@ Hệ thống sử dụng thuật toán **Debounce** kết hợp với các sự 
 
 ---
 
-## 🤝 Đóng Góp (Contributing)
-
-Mọi đóng góp đều được hoan nghênh! Vui lòng thực hiện theo các bước:
-1.  Fork dự án.
-2.  Tạo branch tính năng mới (`git checkout -b feature/AmazingFeature`).
-3.  Commit thay đổi (`git commit -m 'Add some AmazingFeature'`).
-4.  Push lên branch (`git push origin feature/AmazingFeature`).
-5.  Tạo Pull Request.
-
----
 
 
 
