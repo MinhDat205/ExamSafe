@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Phòng thi trực tuyến - ExamSafe</title>
+    <style>
+        .monitor-container { display: flex; gap: 20px; padding: 20px; font-family: sans-serif; }
+        #video-container { position: relative; width: 400px; border: 2px solid #333; }
+        video { width: 100%; transform: scaleX(-1); }
+        .status-panel { flex: 1; border: 1px solid #ddd; padding: 15px; border-radius: 8px; }
+        .violation-log { color: red; font-size: 0.9em; height: 200px; overflow-y: auto; border-top: 1px solid #eee; }
+        .warning { color: white; background: red; padding: 10px; display: none; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="monitor-container">
+    <div id="video-container">
+        <video id="video" autoplay muted></video>
+        <canvas id="canvas" style="display:none;"></canvas>
+        <div id="warning-msg" class="warning">CẢNH BÁO: PHÁT HIỆN VI PHẠM!</div>
+    </div>
+
+    <div class="status-panel">
+        <h3>Giám sát Camera</h3>
+        <p>Sinh viên: <strong id="student-name">Nguyễn Văn A</strong></p>
+        <p>Số lần vi phạm: <span id="violation-count">0</span></p>
+        <hr>
+        <h4>Nhật ký vi phạm thực thời:</h4>
+        <div id="log-list" class="violation-log"></div>
+    </div>
+</div>
+
+<script>
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const attemptId = 123; // ID lượt thi lấy từ URL hoặc Session
+
+    // 1. Mở Camera
+    async function setupCamera() {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+            video.srcObject = stream;
+        } catch (err) {
+            alert("Không thể truy cập Camera. Vui lòng cấp quyền!");
+        }
+    }
+
+    // 2. Hàm gửi vi phạm về Server
+    async function reportViolation(type) {
+        // Chụp ảnh bằng chứng
+        const context = canvas.getContext('2d');
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const imageData = canvas.toDataURL('image/jpeg', 0.5);
+
+        const data = {
+            AttemptId: attemptId,
+            ViolationType: type,
+            EvidenceImageBase64: imageData,
+            Note: "Hệ thống tự động phát hiện"
+        };
+
+        const response = await fetch('/api/Monitoring/LogViolation', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+
+        const result = await response.json();
+        document.getElementById('violation-count').innerText = result.count;
+        addLogToUI(type);
+    }
+
+    function addLogToUI(type) {
+        const logList = document.getElementById('log-list');
+        const entry = document.createElement('p');
+        entry.innerText = `[${new Date().toLocaleTimeString()}] Phát hiện: ${type}`;
+        logList.prepend(entry);
+    }
+
+    // 3. Giả lập phát hiện (Trong thực tế sẽ dùng thư viện như face-api.js)
+    // Ví dụ: Kiểm tra xem người dùng có rời khỏi khung hình không
+    setInterval(() => {
+        // Đây là nơi tích hợp logic AI (như Face-api.js)
+        // Nếu không phát hiện khuôn mặt -> reportViolation("Không thấy thí sinh");
+    }, 5000);
+
+    setupCamera();
+</script>
+</body>
+</html>
