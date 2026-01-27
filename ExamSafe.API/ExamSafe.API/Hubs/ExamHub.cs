@@ -1,69 +1,68 @@
 ﻿using ExamSafe.API.Models;
 using Microsoft.AspNetCore.SignalR;
-using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore; // Cần thêm dòng này để dùng EF Core
 
 namespace ExamSafe.API.Hubs
 {
     public class ExamHub : Hub
     {
-        private readonly ExamSafeDbContext _context;
+        private readonly ExamSafeDbContext _context; // Inject DB Context
 
         public ExamHub(ExamSafeDbContext context)
         {
             _context = context;
         }
 
+        // 1. Giáo viên tham gia kênh Monitor
         public async Task JoinExamGroup(string examId)
         {
+            if (string.IsNullOrEmpty(examId)) return;
             await Groups.AddToGroupAsync(Context.ConnectionId, examId);
         }
 
-        public async Task StudentLogin(string examId, string studentName, string studentCode)
+        // 2. Sinh viên tham gia sảnh chờ
+        public async Task StudentEnterLobby(string examId, string studentName, string studentCode)
         {
-            await Clients.Group(examId).SendAsync("StudentJoined", studentName, studentCode);
+            if (string.IsNullOrEmpty(examId)) return;
+            string normalizedCode = studentCode.Trim().ToUpper();
+            string personalGroup = $"User_{examId}_{normalizedCode}";
+            await Groups.AddToGroupAsync(Context.ConnectionId, personalGroup);
+            await Clients.Group(examId).SendAsync("StudentJoinedQueue", studentName, normalizedCode);
         }
 
-        // --- SỬA LOGIC QUAN TRỌNG TẠI ĐÂY ---
+        // 3. [QUAN TRỌNG] Báo cáo vi phạm (Đã sửa để LƯU VÀO DATABASE)
         public async Task ReportViolation(string examId, string studentName, string studentCode)
         {
             if (int.TryParse(examId, out int eId))
             {
-                // 1. Tìm hồ sơ trong DB
+                string normalizedCode = studentCode.Trim().ToUpper();
+
+                // Tìm sinh viên trong DB
                 var attempt = await _context.Examattempts
-                    .FirstOrDefaultAsync(a => a.ExamId == eId && a.Mssv == studentCode);
+                    .FirstOrDefaultAsync(a => a.ExamId == eId && a.Mssv == normalizedCode);
 
-                if (attempt == null)
+                if (attempt != null)
                 {
-                    // [QUAN TRỌNG] Nếu chưa có hồ sơ (do lỗi StartExam), TỰ TẠO MỚI LUÔN
-                    // Đây là cơ chế "Safety Net" giúp không bao giờ mất dữ liệu
-                    attempt = new Examattempt
-                    {
-                        ExamId = eId,
-                        Mssv = studentCode,
-                        FullName = studentName,
-                        StartedAt = DateTime.Now,
-                        ViolationCount = 1, // Vi phạm lần đầu
-                        TotalScore = 0
-                    };
-                    _context.Examattempts.Add(attempt);
-                }
-                else
-                {
-                    // Nếu đã có thì cộng thêm
+                    // Cộng dồn số lỗi
                     attempt.ViolationCount = (attempt.ViolationCount ?? 0) + 1;
+                    await _context.SaveChangesAsync(); // Lưu ngay lập tức
                 }
-
-                // 2. Lưu vào Database
-                await _context.SaveChangesAsync();
             }
 
-            // 3. Gửi thông báo Real-time (Không đổi)
+            // Gửi thông báo cho Giáo viên (Real-time)
             await Clients.Group(examId).SendAsync("ReceiveViolation", studentName, studentCode);
         }
 
+        // 4. Báo nộp bài
         public async Task NotifySubmission(string examId, string studentName, string studentCode, double score)
         {
             await Clients.Group(examId).SendAsync("ReceiveSubmission", studentName, studentCode, score);
+        }
+
+        // 5. Sinh viên vào làm bài
+        public async Task StudentLogin(string examId, string studentName, string studentCode)
+        {
+            await Clients.Group(examId).SendAsync("StudentJoined", studentName, studentCode);
         }
     }
 }

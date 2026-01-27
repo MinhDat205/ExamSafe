@@ -33,4 +33,6 @@ public partial class Exam
     public virtual ICollection<Question> Questions { get; set; } = new List<Question>();
 
     public virtual Teacher? Teacher { get; set; }
+
+    public bool IsQueueEnabled { get; set; }
 }

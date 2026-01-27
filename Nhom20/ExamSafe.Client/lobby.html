@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sảnh Chờ - ExamSafe</title>
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-light">
+    <div class="container mt-4 mb-2" style="max-width: 600px">
+      <a href="index.html" class="text-decoration-none text-secondary fw-bold">
+        &larr; Đổi mã đề thi khác
+      </a>
+    </div>
+
+    <div class="container" style="max-width: 600px">
+      <div class="card shadow border-0">
+        <div class="card-header bg-primary text-white text-center py-3">
+          <h3 class="mb-0">🎓 Sảnh Chờ Phòng Thi</h3>
+        </div>
+        <div class="card-body p-4">
+          <div class="text-center mb-4 p-3 bg-light rounded border">
+            <h5 class="text-muted mb-1">Môn thi:</h5>
+            <h2 id="examTitle" class="fw-bold text-primary">
+              Đang tải thông tin...
+            </h2>
+
+            <div class="d-flex justify-content-center gap-3 mt-2">
+              <span class="badge bg-secondary fs-6"
+                >⏱️ <span id="examDuration">...</span> phút</span
+              >
+              <span id="examStatusBadge" class="badge bg-warning text-dark fs-6"
+                >⏳ Đang kiểm tra...</span
+              >
+            </div>
+          </div>
+
+          <hr />
+
+          <form onsubmit="startExam(event)">
+            <h5 class="mb-3 fw-bold text-dark">📋 Thông tin thí sinh:</h5>
+
+            <div class="mb-3">
+              <label class="form-label fw-bold"
+                >Họ và Tên <span class="text-danger">*</span></label
+              >
+              <input
+                type="text"
+                id="studentName"
+                class="form-control"
+                placeholder="Ví dụ: Nguyễn Văn A"
+                required
+              />
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label fw-bold"
+                >Mã Sinh Viên (MSSV) <span class="text-danger">*</span></label
+              >
+              <input
+                type="text"
+                id="studentId"
+                class="form-control"
+                placeholder="Ví dụ: K234567"
+                required
+              />
+            </div>
+
+            <div class="mb-4" id="passwordSection" style="display: none">
+              <label class="form-label fw-bold text-danger"
+                >🔑 Mật khẩu bài thi</label
+              >
+              <input
+                type="password"
+                id="examPasswordInput"
+                class="form-control border-danger"
+                placeholder="Nhập mật khẩu do giáo viên cung cấp"
+              />
+              <div class="form-text text-danger">
+                Bài thi này yêu cầu mật khẩu để truy cập.
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              id="btnStart"
+              class="btn btn-success w-100 py-3 fw-bold fs-5 shadow-sm"
+              disabled
+            >
+              BẮT ĐẦU LÀM BÀI
+            </button>
+
+            <p
+              id="timeError"
+              class="text-center text-danger mt-2 fw-bold d-none"
+            ></p>
+          </form>
+        </div>
+      </div>
+
+      <p class="text-center text-muted mt-3 small">
+        Hệ thống giám sát thi ExamSafe &copy; 2024
+      </p>
+    </div>
+
+    <script>
+      const urlParams = new URLSearchParams(window.location.search);
+      const examId = urlParams.get("examId");
+      let currentExam = null;
+
+      // Tải thông tin ngay khi vào trang
+      if (examId) loadExamInfo();
+      else window.location.href = "index.html";
+
+      async function loadExamInfo() {
+        try {
+          // Lấy danh sách đề (Thực tế nên dùng API GetById)
+          const res = await fetch("http://localhost:5000/api/Exams");
+          const exams = await res.json();
+          currentExam = exams.find((e) => e.examId == examId);
+
+          if (!currentExam) {
+            alert("Đề thi không tồn tại!");
+            window.location.href = "index.html";
+            return;
+          }
+
+          // Điền thông tin
+          document.getElementById("examTitle").innerText = currentExam.title;
+          document.getElementById("examDuration").innerText =
+            currentExam.durationMinutes;
+
+          // Kiểm tra có cần mật khẩu không
+          if (currentExam.examPassword) {
+            document.getElementById("passwordSection").style.display = "block";
+          }
+
+          // --- KIỂM TRA THỜI GIAN ---
+          checkTimeValidity();
+        } catch (err) {
+          console.error(err);
+          alert("Lỗi kết nối Server!");
+        }
+      }
+
+      function checkTimeValidity() {
+        const now = new Date();
+        const start = new Date(currentExam.startTime);
+        const end = new Date(currentExam.endTime);
+
+        const statusBadge = document.getElementById("examStatusBadge");
+        const btnStart = document.getElementById("btnStart");
+        const timeError = document.getElementById("timeError");
+
+        if (now < start) {
+          // Chưa đến giờ
+          statusBadge.className = "badge bg-danger fs-6";
+          statusBadge.innerText = "⛔ Chưa mở đề";
+          btnStart.disabled = true;
+          timeError.classList.remove("d-none");
+          timeError.innerText = `Đề thi sẽ mở vào lúc: ${start.toLocaleString("vi-VN")}`;
+        } else if (now > end) {
+          // Quá giờ
+          statusBadge.className = "badge bg-secondary fs-6";
+          statusBadge.innerText = "🔒 Đã đóng đề";
+          btnStart.disabled = true;
+          timeError.classList.remove("d-none");
+          timeError.innerText = "Đã hết thời gian làm bài.";
+        } else {
+          // Hợp lệ
+          statusBadge.className = "badge bg-success fs-6";
+          statusBadge.innerText = "✅ Đang diễn ra";
+          btnStart.disabled = false; // Mở khóa nút bấm
+          btnStart.classList.add("pulse-animation"); // Thêm hiệu ứng mời gọi
+        }
+      }
+
+      function startExam(event) {
+        event.preventDefault(); // Chặn reload form
+
+        const name = document.getElementById("studentName").value.trim();
+        const sid = document.getElementById("studentId").value.trim();
+        const pass = document.getElementById("examPasswordInput").value.trim();
+
+        if (!name || !sid) {
+          alert("Vui lòng nhập đầy đủ Họ tên và MSSV!");
+          return;
+        }
+
+        // Kiểm tra mật khẩu (Logic phía Client demo)
+        if (currentExam.examPassword && pass !== currentExam.examPassword) {
+          alert("❌ Mật khẩu bài thi không đúng! Vui lòng hỏi lại giáo viên.");
+          return;
+        }
+
+        // Lưu thông tin sinh viên vào bộ nhớ tạm để trang sau dùng
+        localStorage.setItem("studentName", name);
+        localStorage.setItem("studentId", sid);
+
+        // Chuyển sang trang làm bài
+        window.location.href = `take-exam.html?examId=${examId}`;
+      }
+    </script>
+  </body>
+</html>

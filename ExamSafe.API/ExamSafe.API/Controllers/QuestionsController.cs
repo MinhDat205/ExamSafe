@@ -15,36 +15,71 @@ namespace ExamSafe.API.Controllers
             _context = context;
         }
 
-        // 1. Lấy danh sách câu hỏi theo ID bài thi
-        // GET: api/Questions/ByExam/5
+        // ============================================================
+        // 1. LẤY DANH SÁCH CÂU HỎI (Hỗ trợ cả GV và SV)
+        // GET: api/Questions/ByExam/5?studentCode=K123 (Cho SV)
+        // GET: api/Questions/ByExam/5 (Cho GV)
+        // ============================================================
         [HttpGet("ByExam/{examId}")]
-        public async Task<ActionResult<IEnumerable<Question>>> GetQuestionsByExam(int examId)
+        public async Task<ActionResult<IEnumerable<Question>>> GetQuestionsByExam(int examId, [FromQuery] string? studentCode = null)
         {
-            var questions = await _context.Questions
-                                          .Where(q => q.ExamId == examId)
-                                          .ToListAsync();
+            // 1. Kiểm tra đề thi tồn tại
+            var examExists = await _context.Exams.AnyAsync(e => e.ExamId == examId);
+            if (!examExists) return NotFound("Đề thi không tồn tại.");
 
-            // Lưu ý: Trả về danh sách rỗng [] tốt hơn là lỗi 404 nếu chưa có câu hỏi
-            // Nhưng giữ nguyên logic của bạn cũng không sao.
-            if (questions == null || !questions.Any())
+            // 2. LOGIC PHÂN QUYỀN
+            if (!string.IsNullOrEmpty(studentCode))
             {
-                // return NotFound("Chưa có câu hỏi nào cho bài thi này.");
-                return Ok(new List<Question>()); // Trả về mảng rỗng để Frontend không báo lỗi
-            }
+                // --- TRƯỜNG HỢP LÀ SINH VIÊN (CÓ MSSV) ---
+                var attempt = await _context.Examattempts
+                    .FirstOrDefaultAsync(a => a.ExamId == examId && a.Mssv == studentCode);
 
-            return questions;
+                if (attempt == null)
+                {
+                    return BadRequest("Bạn chưa đăng ký tham gia kỳ thi này.");
+                }
+
+                // Bảo mật: Chỉ cho phép lấy đề khi đã được duyệt (DOING)
+                if (attempt.Status == "WAITING" || attempt.Status == "WAITING_APPROVAL")
+                {
+                    return StatusCode(403, "Bạn chưa được giám thị duyệt vào làm bài.");
+                }
+            }
+            // --- TRƯỜNG HỢP LÀ GIÁO VIÊN (KHÔNG MSSV) ---
+            // (Cho phép đi thẳng xuống dưới để lấy dữ liệu)
+
+            // 3. TRẢ DỮ LIỆU
+            var questions = await _context.Questions
+                .Where(q => q.ExamId == examId)
+                .ToListAsync();
+
+            return Ok(questions);
         }
 
-        // 2. Thêm câu hỏi mới
-        // POST: api/Questions
+        // ============================================================
+        // 2. CÁC API CRUD (THÊM/SỬA/XÓA) - Dùng DTO để tránh lỗi
+        // ============================================================
+
+        // Thêm câu hỏi
         [HttpPost]
-        public async Task<ActionResult<Question>> PostQuestion(Question question)
+        public async Task<ActionResult<Question>> PostQuestion([FromBody] QuestionDto request)
         {
-            var examExists = await _context.Exams.AnyAsync(e => e.ExamId == question.ExamId);
-            if (!examExists)
+            if (request == null) return BadRequest();
+
+            // Kiểm tra ExamId
+            var examExists = await _context.Exams.AnyAsync(e => e.ExamId == request.ExamId);
+            if (!examExists) return BadRequest("Mã đề thi không tồn tại.");
+
+            var question = new Question
             {
-                return BadRequest("Lỗi: Mã bài thi (ExamId) không tồn tại.");
-            }
+                ExamId = request.ExamId,
+                Content = request.Content,
+                OptionA = request.OptionA,
+                OptionB = request.OptionB,
+                OptionC = request.OptionC,
+                OptionD = request.OptionD,
+                CorrectOption = request.CorrectOption
+            };
 
             _context.Questions.Add(question);
             await _context.SaveChangesAsync();
@@ -52,62 +87,51 @@ namespace ExamSafe.API.Controllers
             return CreatedAtAction("GetQuestionsByExam", new { examId = question.ExamId }, question);
         }
 
-        // ============================================================
-        // 3. [BỔ SUNG QUAN TRỌNG] Cập nhật câu hỏi (PUT)
-        // PUT: api/Questions/5
-        // ============================================================
+        // Cập nhật câu hỏi
         [HttpPut("{id}")]
-        public async Task<IActionResult> UpdateQuestion(int id, Question question)
+        public async Task<IActionResult> PutQuestion(int id, [FromBody] QuestionDto request)
         {
-            // Kiểm tra ID trên URL có khớp với ID trong body không
-            if (id != question.QuestionId)
-            {
-                return BadRequest("ID câu hỏi không khớp.");
-            }
+            if (id != request.QuestionId) return BadRequest("ID không khớp.");
 
-            // Báo cho Entity Framework biết đối tượng này đã bị sửa đổi
-            _context.Entry(question).State = EntityState.Modified;
+            var question = await _context.Questions.FindAsync(id);
+            if (question == null) return NotFound("Không tìm thấy câu hỏi.");
 
-            try
-            {
-                await _context.SaveChangesAsync();
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                if (!QuestionExists(id))
-                {
-                    return NotFound("Không tìm thấy câu hỏi để sửa.");
-                }
-                else
-                {
-                    throw;
-                }
-            }
+            // Cập nhật giá trị
+            question.Content = request.Content;
+            question.OptionA = request.OptionA;
+            question.OptionB = request.OptionB;
+            question.OptionC = request.OptionC;
+            question.OptionD = request.OptionD;
+            question.CorrectOption = request.CorrectOption;
 
-            return NoContent(); // Trả về 204 OK (Thành công)
+            await _context.SaveChangesAsync();
+            return Ok(new { Message = "Cập nhật thành công!" });
         }
 
-        // 4. Xóa câu hỏi
-        // DELETE: api/Questions/5
+        // Xóa câu hỏi
         [HttpDelete("{id}")]
         public async Task<IActionResult> DeleteQuestion(int id)
         {
             var question = await _context.Questions.FindAsync(id);
-            if (question == null)
-            {
-                return NotFound();
-            }
+            if (question == null) return NotFound();
 
             _context.Questions.Remove(question);
             await _context.SaveChangesAsync();
 
-            return NoContent();
+            return Ok(new { Message = "Đã xóa câu hỏi." });
         }
+    }
 
-        // Hàm phụ trợ: Kiểm tra câu hỏi có tồn tại không
-        private bool QuestionExists(int id)
-        {
-            return _context.Questions.Any(e => e.QuestionId == id);
-        }
+    // DTO Class (Đặt trong cùng file hoặc tách riêng đều được)
+    public class QuestionDto
+    {
+        public int? QuestionId { get; set; }
+        public int ExamId { get; set; }
+        public string Content { get; set; }
+        public string OptionA { get; set; }
+        public string OptionB { get; set; }
+        public string OptionC { get; set; }
+        public string OptionD { get; set; }
+        public string CorrectOption { get; set; }
     }
 }

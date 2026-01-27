@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Quản Lý Bài Thi - ExamSafe</title>
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <style>
+      .exam-card {
+        transition: transform 0.2s;
+        border-left: 5px solid #0d6efd;
+      }
+      .exam-card:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+      }
+      .action-btn {
+        width: 100%;
+        margin-bottom: 5px;
+        text-align: left;
+      }
+    </style>
+  </head>
+  <body class="bg-light">
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm mb-4">
+      <div class="container">
+        <a class="navbar-brand fw-bold" href="dashboard.html"
+          >ExamSafe Manager</a
+        >
+        <div class="d-flex align-items-center">
+          <span class="text-white me-3 d-none d-md-block"
+            >Xin chào, <b id="navTeacherName">...</b></span
+          >
+          <button
+            onclick="logout()"
+            class="btn btn-sm btn-light text-primary fw-bold"
+          >
+            Đăng xuất
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <div class="container pb-5">
+      <div class="d-flex justify-content-between align-items-center mb-4">
+        <h3 class="text-primary fw-bold">Danh sách Bài Thi</h3>
+        <a
+          href="create-exam.html"
+          class="btn btn-success fw-bold px-4 shadow-sm"
+        >
+          + Tạo Đề Mới
+        </a>
+      </div>
+
+      <div id="examList" class="row">
+        <div class="col-12 text-center pt-5">
+          <div class="spinner-border text-primary" role="status"></div>
+          <p class="mt-2 text-muted">Đang tải danh sách...</p>
+        </div>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+      // 1. Kiểm tra đăng nhập
+      const teacherId = localStorage.getItem("teacherId");
+      const teacherName = localStorage.getItem("fullName");
+
+      if (!teacherId) {
+        alert("Vui lòng đăng nhập!");
+        window.location.href = "login.html";
+      }
+      if (teacherName) {
+        document.getElementById("navTeacherName").innerText = teacherName;
+      }
+
+      // 2. Tải danh sách đề thi
+      loadExams();
+
+      async function loadExams() {
+        try {
+          // Gọi API lấy toàn bộ đề (Thực tế nên có API GetByTeacherId)
+          const res = await fetch("http://localhost:5000/api/Exams");
+
+          if (!res.ok) throw new Error("Lỗi kết nối");
+
+          const allExams = await res.json();
+
+          // Lọc ra đề của giáo viên này
+          const myExams = allExams.filter((e) => e.teacherId == teacherId);
+          const container = document.getElementById("examList");
+          container.innerHTML = "";
+
+          if (myExams.length === 0) {
+            container.innerHTML = `
+                        <div class="col-12 text-center mt-5">
+                            <h4 class="text-muted">📭 Bạn chưa tạo đề thi nào.</h4>
+                            <a href="create-exam.html" class="btn btn-outline-primary mt-3">Bắt đầu tạo ngay</a>
+                        </div>`;
+            return;
+          }
+
+          // Vẽ từng thẻ bài thi
+          myExams.reverse().forEach((exam) => {
+            // Đảo ngược để bài mới lên đầu
+            // Format ngày giờ
+            const start = new Date(exam.startTime).toLocaleString("vi-VN");
+            const end = new Date(exam.endTime).toLocaleString("vi-VN");
+
+            // Kiểm tra trạng thái
+            const now = new Date();
+            let statusBadge = '<span class="badge bg-secondary">Chưa mở</span>';
+            if (
+              now >= new Date(exam.startTime) &&
+              now <= new Date(exam.endTime)
+            ) {
+              statusBadge =
+                '<span class="badge bg-success">🟢 Đang diễn ra</span>';
+            } else if (now > new Date(exam.endTime)) {
+              statusBadge = '<span class="badge bg-dark">🔴 Đã kết thúc</span>';
+            }
+
+            const html = `
+                        <div class="col-md-6 col-lg-4 mb-4">
+                            <div class="card shadow-sm border-0 exam-card h-100">
+                                <div class="card-body">
+                                    <div class="d-flex justify-content-between mb-2">
+                                        <span class="badge bg-primary">Mã: ${exam.examCode}</span>
+                                        ${statusBadge}
+                                    </div>
+                                    <h5 class="card-title fw-bold text-dark text-truncate" title="${exam.title}">${exam.title}</h5>
+                                    
+                                    <p class="card-text text-muted small mb-3">
+                                        ⏳ Thời lượng: <b>${exam.durationMinutes} phút</b><br>
+                                        📅 Mở: ${start}<br>
+                                        🏁 Đóng: ${end}
+                                    </p>
+
+                                    <hr>
+
+                                    <div class="row g-2">
+                                        <div class="col-6">
+                                            <a href="exam-details.html?id=${exam.examId}" class="btn btn-outline-primary btn-sm w-100 fw-bold">
+                                                ✏️ Soạn câu hỏi
+                                            </a>
+                                        </div>
+                                        <div class="col-6">
+                                            <a href="monitor.html?id=${exam.examId}" target="_blank" class="btn btn-outline-danger btn-sm w-100 fw-bold">
+                                                📡 Giám sát
+                                            </a>
+                                        </div>
+                                        <div class="col-12">
+                                            <a href="exam-results.html?id=${exam.examId}" class="btn btn-outline-warning text-dark btn-sm w-100 fw-bold">
+                                                📊 Xem điểm / Kết quả
+                                            </a>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="card-footer bg-white border-top-0 text-end">
+                                    <button onclick="deleteExam(${exam.examId})" class="btn btn-link text-danger text-decoration-none p-0 small">
+                                        🗑️ Xóa đề thi
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+            container.innerHTML += html;
+          });
+        } catch (err) {
+          console.error(err);
+          document.getElementById("examList").innerHTML =
+            `<div class="col-12 text-center text-danger mt-5"><h5>❌ Không thể tải danh sách đề thi!</h5></div>`;
+        }
+      }
+
+      async function deleteExam(id) {
+        if (
+          confirm(
+            "Bạn có chắc chắn muốn xóa đề thi này không? Mọi dữ liệu điểm thi liên quan sẽ bị mất!",
+          )
+        ) {
+          try {
+            const res = await fetch(`http://localhost:5000/api/Exams/${id}`, {
+              method: "DELETE",
+            });
+            if (res.ok) {
+              alert("Đã xóa thành công!");
+              loadExams();
+            } else {
+              alert("Không thể xóa đề thi này.");
+            }
+          } catch (err) {
+            alert("Lỗi kết nối Server!");
+          }
+        }
+      }
+
+      function logout() {
+        localStorage.clear();
+        window.location.href = "login.html";
+      }
+    </script>
+  </body>
+</html>

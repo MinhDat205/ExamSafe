@@ -8,199 +8,316 @@
       href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
       rel="stylesheet"
     />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/6.0.1/signalr.js"></script>
+    <style>
+      .pulse-btn {
+        animation: pulse-green 1.5s infinite;
+        transform: scale(1);
+      }
+      @keyframes pulse-green {
+        0% {
+          box-shadow: 0 0 0 0 rgba(25, 135, 84, 0.7);
+        }
+        70% {
+          box-shadow: 0 0 0 15px rgba(25, 135, 84, 0);
+        }
+        100% {
+          box-shadow: 0 0 0 0 rgba(25, 135, 84, 0);
+        }
+      }
+      #waitingOverlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(255, 255, 255, 0.95);
+        backdrop-filter: blur(5px);
+        z-index: 2000;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+      }
+    </style>
   </head>
   <body class="bg-light">
-    <div class="container mt-4 mb-2" style="max-width: 600px">
-      <a href="index.html" class="text-decoration-none text-secondary fw-bold">
-        &larr; Đổi mã đề thi khác
-      </a>
-    </div>
+    <div id="waitingOverlay" style="display: none">
+      <div id="statusWaiting" class="text-center">
+        <div
+          class="spinner-border text-primary"
+          style="width: 4rem; height: 4rem"
+          role="status"
+        ></div>
+        <h2 class="mt-4 fw-bold text-primary">⏳ ĐANG CHỜ DUYỆT...</h2>
+        <p class="text-muted">Vui lòng đợi Giám thị cho phép vào phòng.</p>
 
-    <div class="container" style="max-width: 600px">
-      <div class="card shadow border-0">
-        <div class="card-header bg-primary text-white text-center py-3">
-          <h3 class="mb-0">🎓 Sảnh Chờ Phòng Thi</h3>
-        </div>
-        <div class="card-body p-4">
-          <div class="text-center mb-4 p-3 bg-light rounded border">
-            <h5 class="text-muted mb-1">Môn thi:</h5>
-            <h2 id="examTitle" class="fw-bold text-primary">
-              Đang tải thông tin...
-            </h2>
-
-            <div class="d-flex justify-content-center gap-3 mt-2">
-              <span class="badge bg-secondary fs-6"
-                >⏱️ <span id="examDuration">...</span> phút</span
-              >
-              <span id="examStatusBadge" class="badge bg-warning text-dark fs-6"
-                >⏳ Đang kiểm tra...</span
-              >
-            </div>
-          </div>
-
-          <hr />
-
-          <form onsubmit="startExam(event)">
-            <h5 class="mb-3 fw-bold text-dark">📋 Thông tin thí sinh:</h5>
-
-            <div class="mb-3">
-              <label class="form-label fw-bold"
-                >Họ và Tên <span class="text-danger">*</span></label
-              >
-              <input
-                type="text"
-                id="studentName"
-                class="form-control"
-                placeholder="Ví dụ: Nguyễn Văn A"
-                required
-              />
-            </div>
-
-            <div class="mb-3">
-              <label class="form-label fw-bold"
-                >Mã Sinh Viên (MSSV) <span class="text-danger">*</span></label
-              >
-              <input
-                type="text"
-                id="studentId"
-                class="form-control"
-                placeholder="Ví dụ: K234567"
-                required
-              />
-            </div>
-
-            <div class="mb-4" id="passwordSection" style="display: none">
-              <label class="form-label fw-bold text-danger"
-                >🔑 Mật khẩu bài thi</label
-              >
-              <input
-                type="password"
-                id="examPasswordInput"
-                class="form-control border-danger"
-                placeholder="Nhập mật khẩu do giáo viên cung cấp"
-              />
-              <div class="form-text text-danger">
-                Bài thi này yêu cầu mật khẩu để truy cập.
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              id="btnStart"
-              class="btn btn-success w-100 py-3 fw-bold fs-5 shadow-sm"
-              disabled
-            >
-              BẮT ĐẦU LÀM BÀI
-            </button>
-
-            <p
-              id="timeError"
-              class="text-center text-danger mt-2 fw-bold d-none"
-            ></p>
-          </form>
+        <div class="alert alert-secondary px-4 text-start d-inline-block">
+          <div>👤 Thí sinh: <b id="waitName">...</b></div>
+          <div>🆔 MSSV: <b id="waitMssv">...</b></div>
+          <hr class="my-2" />
+          <small id="lastCheckTime" class="text-muted fst-italic"
+            >Đang kết nối...</small
+          >
         </div>
       </div>
 
-      <p class="text-center text-muted mt-3 small">
-        Hệ thống giám sát thi ExamSafe &copy; 2024
-      </p>
+      <div id="statusApproved" class="text-center" style="display: none">
+        <div class="mb-3 text-success">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="80"
+            height="80"
+            fill="currentColor"
+            class="bi bi-check-circle-fill"
+            viewBox="0 0 16 16"
+          >
+            <path
+              d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0zm-3.97-3.03a.75.75 0 0 0-1.08.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-.01-1.05z"
+            />
+          </svg>
+        </div>
+        <h2 class="fw-bold text-success">ĐÃ ĐƯỢC DUYỆT!</h2>
+        <p class="text-muted mb-4">Chúc bạn làm bài thi thật tốt.</p>
+        <button
+          onclick="goToExam()"
+          class="btn btn-success btn-lg px-5 py-3 fw-bold rounded-pill pulse-btn"
+        >
+          🚀 VÀO LÀM BÀI NGAY
+        </button>
+      </div>
+    </div>
+
+    <div class="container mt-5" style="max-width: 500px">
+      <div class="card shadow">
+        <div class="card-header bg-primary text-white text-center py-3">
+          <h4 class="mb-0">🎓 Sảnh Chờ Thi</h4>
+        </div>
+        <div class="card-body p-4">
+          <h5 id="examTitle" class="text-center text-primary fw-bold mb-3">
+            Đang tải...
+          </h5>
+          <div class="text-center mb-3">
+            <span
+              class="badge bg-warning text-dark"
+              id="queueBadge"
+              style="display: none"
+              >🛡️ Yêu cầu duyệt</span
+            >
+          </div>
+
+          <form onsubmit="handleJoin(event)">
+            <div class="mb-3">
+              <label class="fw-bold">Họ và Tên</label
+              ><input
+                type="text"
+                id="studentName"
+                class="form-control"
+                placeholder="Nguyễn Văn A"
+                required
+              />
+            </div>
+            <div class="mb-3">
+              <label class="fw-bold">Mã Số Sinh Viên</label
+              ><input
+                type="text"
+                id="studentId"
+                class="form-control"
+                placeholder="K123456"
+                required
+              />
+            </div>
+            <div class="mb-4" id="passArea" style="display: none">
+              <label class="fw-bold text-danger">Mật khẩu bài thi</label
+              ><input type="password" id="examPass" class="form-control" />
+            </div>
+            <button
+              type="submit"
+              id="btnAction"
+              class="btn btn-primary w-100 py-2 fw-bold"
+              disabled
+            >
+              ĐĂNG KÝ VÀO PHÒNG
+            </button>
+          </form>
+        </div>
+      </div>
+      <p class="text-center text-muted mt-3 small"></p>
     </div>
 
     <script>
       const urlParams = new URLSearchParams(window.location.search);
-      const examId = urlParams.get("examId");
+      const examId = urlParams.get("examId") || urlParams.get("id");
       let currentExam = null;
+      let pollingInterval = null;
 
-      // Tải thông tin ngay khi vào trang
-      if (examId) loadExamInfo();
-      else window.location.href = "index.html";
+      // Fill dữ liệu cũ
+      document.getElementById("studentName").value =
+        localStorage.getItem("studentName") || "";
+      document.getElementById("studentId").value =
+        localStorage.getItem("studentId") || "";
 
-      async function loadExamInfo() {
+      const connection = new signalR.HubConnectionBuilder()
+        .withUrl("http://localhost:5000/examHub")
+        .withAutomaticReconnect()
+        .build();
+
+      if (examId) loadInfo();
+      else {
+        alert("Thiếu ExamID!");
+        window.location.href = "index.html";
+      }
+
+      async function loadInfo() {
         try {
-          // Lấy danh sách đề (Thực tế nên dùng API GetById)
           const res = await fetch("http://localhost:5000/api/Exams");
-          const exams = await res.json();
-          currentExam = exams.find((e) => e.examId == examId);
+          if (!res.ok) throw new Error("API Error");
 
-          if (!currentExam) {
-            alert("Đề thi không tồn tại!");
-            window.location.href = "index.html";
-            return;
+          const data = await res.json();
+          currentExam = data.find(
+            (e) => e.examId == examId || e.ExamId == examId,
+          );
+
+          if (!currentExam) return alert("Không tìm thấy đề thi!");
+
+          document.getElementById("examTitle").innerText =
+            currentExam.title || currentExam.Title;
+          if (currentExam.examPassword || currentExam.ExamPassword)
+            document.getElementById("passArea").style.display = "block";
+
+          const isQueue =
+            currentExam.isQueueEnabled || currentExam.IsQueueEnabled;
+          if (isQueue) {
+            document.getElementById("queueBadge").style.display =
+              "inline-block";
+            document.getElementById("queueBadge").innerText =
+              "🛡️ Yêu cầu duyệt";
+            document.getElementById("queueBadge").className =
+              "badge bg-warning text-dark";
+            document.getElementById("btnAction").innerText =
+              "GỬI YÊU CẦU DUYỆT";
+          } else {
+            document.getElementById("queueBadge").style.display =
+              "inline-block";
+            document.getElementById("queueBadge").innerText = "🚀 Vào tự do";
+            document.getElementById("queueBadge").className =
+              "badge bg-success";
+            document.getElementById("btnAction").innerText = "VÀO THI NGAY";
+            document
+              .getElementById("btnAction")
+              .classList.replace("btn-primary", "btn-success");
           }
-
-          // Điền thông tin
-          document.getElementById("examTitle").innerText = currentExam.title;
-          document.getElementById("examDuration").innerText =
-            currentExam.durationMinutes;
-
-          // Kiểm tra có cần mật khẩu không
-          if (currentExam.examPassword) {
-            document.getElementById("passwordSection").style.display = "block";
-          }
-
-          // --- KIỂM TRA THỜI GIAN ---
-          checkTimeValidity();
-        } catch (err) {
-          console.error(err);
-          alert("Lỗi kết nối Server!");
+          document.getElementById("btnAction").disabled = false;
+        } catch (e) {
+          console.error(e);
         }
       }
 
-      function checkTimeValidity() {
-        const now = new Date();
-        const start = new Date(currentExam.startTime);
-        const end = new Date(currentExam.endTime);
-
-        const statusBadge = document.getElementById("examStatusBadge");
-        const btnStart = document.getElementById("btnStart");
-        const timeError = document.getElementById("timeError");
-
-        if (now < start) {
-          // Chưa đến giờ
-          statusBadge.className = "badge bg-danger fs-6";
-          statusBadge.innerText = "⛔ Chưa mở đề";
-          btnStart.disabled = true;
-          timeError.classList.remove("d-none");
-          timeError.innerText = `Đề thi sẽ mở vào lúc: ${start.toLocaleString("vi-VN")}`;
-        } else if (now > end) {
-          // Quá giờ
-          statusBadge.className = "badge bg-secondary fs-6";
-          statusBadge.innerText = "🔒 Đã đóng đề";
-          btnStart.disabled = true;
-          timeError.classList.remove("d-none");
-          timeError.innerText = "Đã hết thời gian làm bài.";
-        } else {
-          // Hợp lệ
-          statusBadge.className = "badge bg-success fs-6";
-          statusBadge.innerText = "✅ Đang diễn ra";
-          btnStart.disabled = false; // Mở khóa nút bấm
-          btnStart.classList.add("pulse-animation"); // Thêm hiệu ứng mời gọi
-        }
-      }
-
-      function startExam(event) {
-        event.preventDefault(); // Chặn reload form
+      async function handleJoin(e) {
+        e.preventDefault();
 
         const name = document.getElementById("studentName").value.trim();
-        const sid = document.getElementById("studentId").value.trim();
-        const pass = document.getElementById("examPasswordInput").value.trim();
+        const sid = document
+          .getElementById("studentId")
+          .value.trim()
+          .toUpperCase();
+        const pass = document.getElementById("examPass").value.trim();
+        const realPass = currentExam.examPassword || currentExam.ExamPassword;
 
-        if (!name || !sid) {
-          alert("Vui lòng nhập đầy đủ Họ tên và MSSV!");
-          return;
-        }
+        if (realPass && pass !== realPass)
+          return alert("Sai mật khẩu bài thi!");
+        if (!name || !sid) return alert("Vui lòng nhập đủ thông tin!");
 
-        // Kiểm tra mật khẩu (Logic phía Client demo)
-        if (currentExam.examPassword && pass !== currentExam.examPassword) {
-          alert("❌ Mật khẩu bài thi không đúng! Vui lòng hỏi lại giáo viên.");
-          return;
-        }
-
-        // Lưu thông tin sinh viên vào bộ nhớ tạm để trang sau dùng
         localStorage.setItem("studentName", name);
         localStorage.setItem("studentId", sid);
 
-        // Chuyển sang trang làm bài
+        const isQueue =
+          currentExam.isQueueEnabled || currentExam.IsQueueEnabled;
+
+        // Luôn gọi API để đăng ký vào DB trước
+        await checkStatusAndRegister(name, sid);
+
+        if (isQueue) {
+          // 1. Hiện màn hình chờ
+          document.getElementById("waitingOverlay").style.display = "flex";
+          document.getElementById("waitName").innerText = name;
+          document.getElementById("waitMssv").innerText = sid;
+          document.getElementById("statusWaiting").style.display = "block";
+          document.getElementById("statusApproved").style.display = "none";
+
+          // 2. Kết nối SignalR & Polling
+          connectSignalR(name, sid);
+          startPolling(name, sid);
+        } else {
+          // Nếu không có Queue -> API đã trả về DOING rồi -> Vào thẳng
+          goToExam();
+        }
+      }
+
+      async function checkStatusAndRegister(name, sid) {
+        try {
+          const payload = {
+            ExamId: parseInt(examId),
+            Mssv: sid,
+            FullName: name,
+          };
+          const res = await fetch(
+            "http://localhost:5000/api/ExamAttempts/JoinLobby",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+            },
+          );
+
+          if (!res.ok) throw new Error(await res.text());
+
+          const data = await res.json();
+
+          const timeEl = document.getElementById("lastCheckTime");
+
+          if (data.status === "DOING" || data.Status === "DOING") {
+            // Nếu đang ở màn hình chờ thì hiện nút Vào Thi, còn không thì thôi (để handleJoin tự lo)
+            if (
+              document.getElementById("waitingOverlay").style.display === "flex"
+            ) {
+              showApprovedUI();
+            }
+          }
+        } catch (err) {
+          console.error("Polling Error:", err);
+        }
+      }
+
+      function startPolling(name, sid) {
+        if (pollingInterval) clearInterval(pollingInterval);
+        pollingInterval = setInterval(() => {
+          checkStatusAndRegister(name, sid);
+        }, 3000);
+      }
+
+      function showApprovedUI() {
+        if (pollingInterval) clearInterval(pollingInterval);
+        document.getElementById("statusWaiting").style.display = "none";
+        document.getElementById("statusApproved").style.display = "block";
+      }
+
+      async function connectSignalR(name, sid) {
+        try {
+          await connection.start();
+          await connection.invoke(
+            "StudentEnterLobby",
+            examId.toString(),
+            name,
+            sid,
+          );
+          connection.on("YouAreApproved", () => showApprovedUI());
+        } catch (err) {
+          console.error("SignalR Error:", err);
+        }
+      }
+
+      function goToExam() {
         window.location.href = `take-exam.html?examId=${examId}`;
       }
     </script>

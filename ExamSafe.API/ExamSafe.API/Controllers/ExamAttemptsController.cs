@@ -1,6 +1,8 @@
 ﻿using ExamSafe.API.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.SignalR;
+using ExamSafe.API.Hubs;
 
 namespace ExamSafe.API.Controllers
 {
@@ -9,116 +11,189 @@ namespace ExamSafe.API.Controllers
     public class ExamAttemptsController : ControllerBase
     {
         private readonly ExamSafeDbContext _context;
+        private readonly IHubContext<ExamHub> _hubContext;
 
-        public ExamAttemptsController(ExamSafeDbContext context)
+        public ExamAttemptsController(ExamSafeDbContext context, IHubContext<ExamHub> hubContext)
         {
             _context = context;
+            _hubContext = hubContext;
         }
 
-        // 1. LẤY DANH SÁCH BÀI LÀM
+        // ==========================================
+        // 1. API DUYỆT SINH VIÊN
+        // ==========================================
+        [HttpPost("Approve")]
+        public async Task<IActionResult> ApproveStudent([FromBody] ExamActionDto request)
+        {
+            if (request == null || request.ExamId <= 0 || string.IsNullOrEmpty(request.Mssv))
+                return BadRequest("Dữ liệu không hợp lệ.");
+
+            string normalizedCode = request.Mssv.Trim().ToUpper();
+
+            var attempt = await _context.Examattempts
+                .FirstOrDefaultAsync(a => a.ExamId == request.ExamId && a.Mssv == normalizedCode);
+
+            if (attempt == null) return NotFound(new { Message = "Không tìm thấy sinh viên." });
+
+            attempt.Status = "DOING";
+            await _context.SaveChangesAsync();
+
+            await _hubContext.Clients.Group($"User_{request.ExamId}_{normalizedCode}").SendAsync("YouAreApproved");
+            await _hubContext.Clients.Group(request.ExamId.ToString()).SendAsync("StudentMovedToDoing", normalizedCode);
+
+            return Ok(new { Message = "Approved", Status = "DOING" });
+        }
+
+        // ==========================================
+        // 2. API VÀO PHÒNG CHỜ
+        // ==========================================
+        [HttpPost("JoinLobby")]
+        public async Task<IActionResult> JoinLobby([FromBody] ExamActionDto request)
+        {
+            if (request == null || request.ExamId <= 0 || string.IsNullOrEmpty(request.Mssv))
+                return BadRequest(new { Message = "Dữ liệu thiếu ExamId hoặc MSSV" });
+
+            string normalizedCode = request.Mssv.Trim().ToUpper();
+
+            var existing = await _context.Examattempts
+                .FirstOrDefaultAsync(a => a.ExamId == request.ExamId && a.Mssv == normalizedCode);
+
+            if (existing != null)
+                return Ok(new { Status = existing.Status, AttemptId = existing.AttemptId });
+
+            var exam = await _context.Exams.FindAsync(request.ExamId);
+            if (exam == null) return NotFound(new { Message = "Không tìm thấy đề thi." });
+
+            // [SỬA LỖI 2] Bỏ '?? false' vì IsQueueEnabled là bool (không null)
+            string initialStatus = (exam.IsQueueEnabled) ? "WAITING" : "DOING";
+
+            var attempt = new Examattempt
+            {
+                ExamId = request.ExamId,
+                Mssv = normalizedCode,
+                FullName = request.FullName ?? "Sinh viên",
+                StartedAt = DateTime.Now,
+                Status = initialStatus,
+                ViolationCount = 0,
+                TotalScore = 0
+            };
+
+            _context.Examattempts.Add(attempt);
+            await _context.SaveChangesAsync();
+
+            if (initialStatus == "WAITING")
+            {
+                await _hubContext.Clients.Group(request.ExamId.ToString())
+                    .SendAsync("StudentJoinedQueue", attempt.FullName, normalizedCode);
+            }
+
+            return Ok(new { Status = initialStatus, AttemptId = attempt.AttemptId });
+        }
+
+        // ==========================================
+        // 3. API BẮT ĐẦU LÀM BÀI
+        // ==========================================
+        [HttpPost("Start")]
+        public async Task<ActionResult<Examattempt>> StartExam([FromBody] ExamActionDto request)
+        {
+            string normalizedCode = request.Mssv?.Trim().ToUpper();
+            var attempt = await _context.Examattempts
+                .FirstOrDefaultAsync(a => a.ExamId == request.ExamId && a.Mssv == normalizedCode);
+
+            if (attempt == null) return BadRequest(new { Message = "Chưa đăng ký." });
+            if (attempt.Status == "WAITING") return Ok(new { Status = "WAITING" });
+
+            return Ok(attempt);
+        }
+
+        // ==========================================
+        // 4. API BÁO CÁO VI PHẠM (Đã đưa vào trong class)
+        // ==========================================
+        [HttpPost("ReportViolation")]
+        public async Task<IActionResult> ReportViolation([FromBody] ExamActionDto request)
+        {
+            string normalizedCode = request.Mssv?.Trim().ToUpper();
+
+            var attempt = await _context.Examattempts
+                .FirstOrDefaultAsync(a => a.ExamId == request.ExamId && a.Mssv == normalizedCode);
+
+            if (attempt == null) return NotFound(new { Message = "Không tìm thấy bài thi." });
+
+            attempt.ViolationCount = (attempt.ViolationCount ?? 0) + 1;
+            await _context.SaveChangesAsync();
+
+            await _hubContext.Clients.Group(request.ExamId.ToString())
+                .SendAsync("ReceiveViolation", request.FullName, normalizedCode);
+
+            return Ok(new { Message = "Violation Recorded", Count = attempt.ViolationCount });
+        }
+
+        // ==========================================
+        // 5. API Lấy danh sách
+        // ==========================================
         [HttpGet("ByExam/{examId}")]
         public async Task<ActionResult<IEnumerable<Examattempt>>> GetAttemptsByExam(int examId)
         {
             return await _context.Examattempts
                 .Where(a => a.ExamId == examId)
-                .OrderByDescending(a => a.TotalScore)
+                .OrderByDescending(a => a.StartedAt)
                 .ToListAsync();
         }
 
-        // 2. BẮT ĐẦU LÀM BÀI
-        [HttpPost("Start")]
-        public async Task<ActionResult<Examattempt>> StartExam([FromBody] Examattempt attempt)
-        {
-            var existingAttempt = await _context.Examattempts
-                .FirstOrDefaultAsync(a => a.ExamId == attempt.ExamId && a.Mssv == attempt.Mssv);
-
-            if (existingAttempt != null) return Ok(existingAttempt);
-
-            attempt.StartedAt = DateTime.Now;
-            attempt.ViolationCount = 0;
-            attempt.TotalScore = 0;
-
-            _context.Examattempts.Add(attempt);
-            await _context.SaveChangesAsync();
-
-            return Ok(attempt);
-        }
-
-        // 3. NỘP BÀI (ĐÃ SỬA LỖI KHÓA NGOẠI)
+        // ==========================================
+        // 6. Submit
+        // ==========================================
         [HttpPost("Submit")]
         public async Task<IActionResult> SubmitExam([FromBody] SubmitExamRequest request)
         {
-            var attempt = await _context.Examattempts
-                .FirstOrDefaultAsync(a => a.ExamId == request.ExamId && a.Mssv == request.StudentCode);
+            string normalizedCode = request.StudentCode?.Trim().ToUpper();
+            var attempt = await _context.Examattempts.FirstOrDefaultAsync(a => a.ExamId == request.ExamId && a.Mssv == normalizedCode);
 
-            if (attempt == null)
+            if (attempt != null)
             {
-                // Fallback: Nếu chưa Start mà đã Submit -> Tạo mới
-                attempt = new Examattempt
+                attempt.Status = "SUBMITTED";
+                attempt.TotalScore = (decimal)request.Score;
+                attempt.SubmittedAt = DateTime.Now;
+
+                if (request.Answers != null)
                 {
-                    ExamId = request.ExamId,
-                    Mssv = request.StudentCode,
-                    FullName = request.StudentName,
-                    StartedAt = DateTime.Now,
-                    ViolationCount = 0
-                };
-                _context.Examattempts.Add(attempt);
-
-                // [QUAN TRỌNG] Phải Lưu ngay để Database sinh ra AttemptId
-                await _context.SaveChangesAsync();
-            }
-
-            // Cập nhật thông tin nộp bài
-            attempt.SubmittedAt = request.SubmittedAt;
-            attempt.TotalScore = (decimal)request.Score;
-            attempt.Status = "SUBMITTED";
-
-            // Xử lý đáp án chi tiết
-            if (request.Answers != null && request.Answers.Count > 0)
-            {
-                // Xóa đáp án cũ nếu nộp lại
-                var oldAnswers = _context.StudentAnswers.Where(sa => sa.AttemptId == attempt.AttemptId);
-                _context.StudentAnswers.RemoveRange(oldAnswers);
-
-                foreach (var ans in request.Answers)
-                {
-                    _context.StudentAnswers.Add(new StudentAnswer
+                    var oldAnswers = _context.StudentAnswers.Where(s => s.AttemptId == attempt.AttemptId);
+                    _context.StudentAnswers.RemoveRange(oldAnswers);
+                    foreach (var ans in request.Answers)
                     {
-                        AttemptId = attempt.AttemptId, // Lúc này ID đã chắc chắn tồn tại
-                        QuestionId = ans.QuestionId,
-                        SelectedOption = ans.SelectedOption
-                    });
+                        _context.StudentAnswers.Add(new StudentAnswer
+                        {
+                            AttemptId = attempt.AttemptId,
+                            QuestionId = ans.QuestionId,
+                            SelectedOption = ans.SelectedOption
+                        });
+                    }
                 }
+                await _context.SaveChangesAsync();
+                await _hubContext.Clients.Group(request.ExamId.ToString())
+                    .SendAsync("ReceiveSubmission", request.StudentName, normalizedCode, request.Score);
             }
-
-            // Lưu lần cuối để cập nhật điểm và đáp án
-            await _context.SaveChangesAsync();
-            return Ok(attempt);
+            return Ok();
         }
 
-        // 4. XEM CHI TIẾT
+        // ==========================================
+        // 7. Review
+        // ==========================================
         [HttpGet("Review/{attemptId}")]
         public async Task<IActionResult> GetReview(int attemptId)
         {
-            var details = await _context.StudentAnswers
-               .Include(sa => sa.Question)
-               .Where(sa => sa.AttemptId == attemptId)
-               .Select(sa => new
-               {
-                   QuestionText = sa.Question.Content,
-                   OptionA = sa.Question.OptionA,
-                   OptionB = sa.Question.OptionB,
-                   OptionC = sa.Question.OptionC,
-                   OptionD = sa.Question.OptionD,
-                   CorrectOption = sa.Question.CorrectOption,
-                   SelectedOption = sa.SelectedOption,
-                   IsCorrect = sa.SelectedOption == sa.Question.CorrectOption
-               })
+            var details = await _context.StudentAnswers.Include(sa => sa.Question).Where(sa => sa.AttemptId == attemptId)
+               .Select(sa => new { QuestionText = sa.Question.Content, CorrectOption = sa.Question.CorrectOption, SelectedOption = sa.SelectedOption })
                .ToListAsync();
-
-            if (details == null || !details.Any()) return NotFound("Chưa có dữ liệu chi tiết.");
-
             return Ok(details);
         }
+    } // <-- ĐÂY LÀ DẤU ĐÓNG CỦA CLASS CONTROLLER (Mọi hàm phải nằm trên dòng này)
+
+    // DTO Class (Nằm trong Namespace nhưng ngoài Class Controller -> OK)
+    public class ExamActionDto
+    {
+        public int ExamId { get; set; }
+        public string Mssv { get; set; }
+        public string? FullName { get; set; }
     }
 }

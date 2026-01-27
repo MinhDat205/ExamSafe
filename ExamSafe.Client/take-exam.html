@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Đang Làm Bài - ExamSafe</title>
+    <link rel="icon" href="logo.png" />
     <link
       href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
       rel="stylesheet"
@@ -12,30 +13,43 @@
     <style>
       body {
         padding-top: 70px;
-        user-select: none; /* Chống bôi đen copy */
+        user-select: none;
+        background-color: #f8f9fa;
       }
+
+      /* Card câu hỏi */
       .question-card {
+        border: none;
         border-left: 5px solid #0d6efd;
         transition: transform 0.2s;
+        box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
+      }
+      .question-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
       }
       .question-card.flagged {
-        border-left: 5px solid #ffc107 !important; /* Màu vàng khi đặt cờ */
+        border-left-color: #ffc107 !important;
         background-color: #fffbf0;
       }
+
       .navbar-fixed {
         position: fixed;
         top: 0;
         width: 100%;
         z-index: 1000;
+        background: #fff !important;
+        border-bottom: 1px solid #dee2e6;
       }
-      /* Màn hình chờ Fullscreen */
+
+      /* Màn hình che phủ */
       #startOverlay {
         position: fixed;
         top: 0;
         left: 0;
         width: 100%;
         height: 100%;
-        background: rgba(255, 255, 255, 0.98);
+        background: #fff;
         z-index: 2000;
         display: flex;
         flex-direction: column;
@@ -43,10 +57,9 @@
         justify-content: center;
       }
 
-      /* CSS cho bảng điều hướng câu hỏi */
       .palette-grid {
         display: grid;
-        grid-template-columns: repeat(5, 1fr); /* 5 cột */
+        grid-template-columns: repeat(5, 1fr);
         gap: 5px;
       }
       .palette-btn {
@@ -55,48 +68,64 @@
         padding: 5px;
         width: 100%;
       }
-      /* Thanh bên phải dính chặt khi cuộn */
       .sidebar-sticky {
         position: -webkit-sticky;
         position: sticky;
-        top: 80px; /* Cách đỉnh 80px để không bị menu che */
+        top: 90px;
         z-index: 900;
+      }
+
+      .timer-box {
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 1px;
       }
     </style>
   </head>
-  <body class="bg-light" oncontextmenu="return false;">
+  <body oncontextmenu="return false;">
     <div id="startOverlay">
-      <h1 class="text-primary fw-bold mb-4">🛡️ ExamSafe Secure Exam</h1>
-      <div class="card p-4 shadow text-center" style="max-width: 500px">
-        <h4>Quy định phòng thi</h4>
-        <ul class="text-start text-muted mb-4">
-          <li>Hệ thống sẽ bật chế độ <b>Toàn màn hình (Fullscreen)</b>.</li>
+      <img src="logo.png" width="80" class="mb-3" />
+      <h2 class="text-primary fw-bold mb-4">CHẾ ĐỘ THI AN TOÀN</h2>
+      <div
+        class="card p-4 shadow border-0"
+        style="max-width: 500px; background: #f8f9fa"
+      >
+        <h5 class="mb-3 fw-bold">📜 Quy định phòng thi</h5>
+        <ul class="text-start text-muted mb-4 small">
+          <li>Hệ thống sẽ bật chế độ <b>Toàn màn hình</b>.</li>
           <li>Tuyệt đối không rời khỏi tab làm bài.</li>
-          <li>Không thoát chế độ toàn màn hình (Không ấn ESC).</li>
-          <li>Mọi hành vi vi phạm sẽ bị hệ thống ghi lại.</li>
+          <li>Không nhấn ESC để thoát.</li>
+          <li>Mọi hành vi vi phạm sẽ bị ghi lại ngay lập tức.</li>
         </ul>
-        <button onclick="enterExam()" class="btn btn-primary btn-lg fw-bold">
-          🚀 BẮT ĐẦU LÀM BÀI
+        <button
+          onclick="enterExam()"
+          class="btn btn-primary btn-lg fw-bold w-100 shadow-sm"
+        >
+          🚀 TÔI ĐÃ HIỂU VÀ BẮT ĐẦU
         </button>
+        <div class="mt-3 text-center"></div>
       </div>
     </div>
 
-    <nav
-      class="navbar navbar-expand-lg navbar-dark bg-primary navbar-fixed shadow"
-    >
+    <nav class="navbar navbar-expand-lg navbar-fixed shadow-sm">
       <div class="container-fluid px-4">
-        <span class="navbar-brand fw-bold">ExamSafe Room</span>
-        <div class="d-flex align-items-center text-white">
+        <a
+          class="navbar-brand fw-bold text-primary d-flex align-items-center"
+          href="#"
+        >
+          <img src="logo.png" alt="Logo" width="30" height="30" class="me-2" />
+          ExamSafe Room
+        </a>
+        <div class="d-flex align-items-center">
           <div
-            class="me-4 fs-5 fw-bold bg-danger px-3 py-1 rounded shadow-sm"
+            class="me-4 fs-5 fw-bold bg-danger text-white px-3 py-1 rounded shadow-sm timer-box"
             id="timerBox"
             style="display: none"
           >
             ⏳ <span id="timer">00:00</span>
           </div>
-          <div class="d-none d-md-block">
-            <small>Thí sinh:</small>
-            <span id="navStudentName" class="fw-bold">...</span>
+          <div class="d-none d-md-block text-end lh-1">
+            <small class="text-muted d-block">Thí sinh</small>
+            <span id="navStudentName" class="fw-bold text-dark">...</span>
           </div>
         </div>
       </div>
@@ -105,22 +134,23 @@
     <div
       class="container-fluid mt-4 mb-5"
       id="mainContent"
-      style="filter: blur(5px)"
+      style="filter: blur(10px)"
     >
       <div class="row justify-content-center">
         <div class="col-lg-8 col-md-8">
           <div class="text-center mb-4 pt-3">
-            <h3 class="fw-bold text-primary" id="examTitle">
+            <h4 class="fw-bold text-primary" id="examTitle">
               Đang tải đề thi...
-            </h3>
-            <p class="text-muted">MSSV: <b id="studentId">...</b></p>
+            </h4>
+            <span class="badge bg-light text-dark border"
+              >MSSV: <b id="studentId">...</b></span
+            >
           </div>
-
           <form id="examForm">
             <div id="questionsContainer">
               <div class="text-center py-5">
                 <div class="spinner-border text-primary"></div>
-                <p>Đang tải...</p>
+                <p class="mt-2 text-muted">Đang tải dữ liệu...</p>
               </div>
             </div>
           </form>
@@ -128,30 +158,32 @@
 
         <div class="col-lg-3 col-md-4">
           <div class="sidebar-sticky">
-            <div class="card shadow-sm">
-              <div class="card-header bg-white fw-bold">
+            <div class="card shadow-sm border-0">
+              <div class="card-header bg-primary text-white fw-bold">
                 🧩 Danh sách câu hỏi
               </div>
               <div class="card-body">
                 <div id="paletteContainer" class="palette-grid"></div>
                 <hr />
-                <div class="d-flex justify-content-between text-muted small">
+                <div
+                  class="d-flex justify-content-between text-muted small"
+                  style="font-size: 0.75rem"
+                >
                   <span
                     ><span class="badge bg-light text-dark border"> </span> Chưa
                     làm</span
                   >
                   <span><span class="badge bg-primary"> </span> Đã làm</span>
                   <span
-                    ><span class="badge bg-warning text-dark">🚩</span> Đặt
-                    cờ</span
+                    ><span class="badge bg-warning text-dark">🚩</span> Cờ</span
                   >
                 </div>
               </div>
-              <div class="card-footer bg-white">
+              <div class="card-footer bg-white border-0 pb-3">
                 <button
                   type="button"
                   onclick="submitExam()"
-                  class="btn btn-success w-100 fw-bold shadow-sm"
+                  class="btn btn-success w-100 fw-bold shadow-sm py-2"
                 >
                   NỘP BÀI THI 🚀
                 </button>
@@ -166,7 +198,7 @@
       const urlParams = new URLSearchParams(window.location.search);
       const examId = urlParams.get("examId");
       const sName = localStorage.getItem("studentName");
-      const sId = localStorage.getItem("studentId");
+      const sId = (localStorage.getItem("studentId") || "").toUpperCase();
 
       if (!examId || !sName) window.location.href = "index.html";
 
@@ -176,10 +208,13 @@
       let examQuestions = [];
       let timeLeft = 0;
       let isSubmitted = false;
+      let flaggedQuestions = new Set();
       let isExamStarted = false;
-      let flaggedQuestions = new Set(); // Lưu các câu hỏi bị đặt cờ
+      let isImmunityTime = false;
 
-      // --- SIGNALR ---
+      // Biến Debounce (Chống lặp lỗi)
+      let violationTimeout = null;
+
       const connection = new signalR.HubConnectionBuilder()
         .withUrl("http://localhost:5000/examHub")
         .withAutomaticReconnect()
@@ -190,7 +225,6 @@
         connection.invoke("StudentLogin", examId.toString(), sName, sId);
       });
 
-      // --- LOGIC FULLSCREEN & START ---
       function enterExam() {
         const elem = document.documentElement;
         if (elem.requestFullscreen) elem.requestFullscreen();
@@ -202,40 +236,97 @@
         document.getElementById("timerBox").style.display = "block";
 
         isExamStarted = true;
+        isImmunityTime = true;
+
+        setTimeout(() => {
+          isImmunityTime = false;
+          console.log("🛡️ Hết miễn nhiễm. Bắt đầu giám sát!");
+        }, 3000);
+
         initExam();
       }
 
-      // --- CHỐNG GIAN LẬN ---
-      function reportCheating() {
-        if (isExamStarted && !isSubmitted) {
-          console.log("⚠️ VI PHẠM: Rời bài thi / Thoát Fullscreen!");
-          if (connection.state === signalR.HubConnectionState.Connected) {
-            connection.invoke("ReportViolation", examId.toString(), sName, sId);
-          }
+      // --- LOGIC CHỐNG GIAN LẬN (Đã fix lỗi double count) ---
+      function triggerViolationCheck() {
+        if (!isExamStarted || isImmunityTime || isSubmitted) return;
+        if (violationTimeout) return; // Đang chờ xử lý -> bỏ qua
+
+        console.log("⚠️ PHÁT HIỆN DẤU HIỆU VI PHẠM...");
+
+        // Debounce 1 giây
+        violationTimeout = setTimeout(() => {
+          reportCheating();
+          violationTimeout = null;
+        }, 1000);
+      }
+
+      async function reportCheating() {
+        console.log("🔴 GỬI BÁO CÁO VI PHẠM...");
+        document.body.style.backgroundColor = "#ffe6e6";
+        setTimeout(
+          () => (document.body.style.backgroundColor = "#f8f9fa"),
+          500,
+        );
+
+        try {
+          const res = await fetch(
+            "http://localhost:5000/api/ExamAttempts/ReportViolation",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                ExamId: parseInt(examId),
+                Mssv: sId,
+                FullName: sName,
+              }),
+            },
+          );
+        } catch (err) {
+          console.error("Lỗi kết nối:", err);
         }
       }
+
+      // Gắn sự kiện qua hàm trung gian
       document.addEventListener("visibilitychange", function () {
-        if (document.hidden) reportCheating();
+        if (document.hidden) triggerViolationCheck();
+      });
+      window.addEventListener("blur", function () {
+        triggerViolationCheck();
       });
       document.addEventListener("fullscreenchange", function () {
-        if (!document.fullscreenElement) reportCheating();
+        if (!document.fullscreenElement) triggerViolationCheck();
       });
 
-      // --- LOAD DATA ---
+      // --- LOGIC BÀI THI ---
       async function initExam() {
         try {
-          await fetch("http://localhost:5000/api/ExamAttempts/Start", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              ExamId: parseInt(examId),
-              FullName: sName,
-              Mssv: sId,
-            }),
-          });
+          const res = await fetch(
+            "http://localhost:5000/api/ExamAttempts/Start",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                ExamId: parseInt(examId),
+                FullName: sName,
+                Mssv: sId,
+              }),
+            },
+          );
+          const data = await res.json();
+          if (
+            !res.ok ||
+            (data.status && data.status === "WAITING") ||
+            (data.Status && data.Status === "WAITING")
+          ) {
+            alert(
+              "⛔ BẠN CHƯA ĐƯỢC GIÁO VIÊN DUYỆT!\nVui lòng quay lại sảnh chờ.",
+            );
+            window.location.href = `lobby.html?examId=${examId}`;
+            return;
+          }
           loadExamData();
         } catch (e) {
-          console.error(e);
+          alert("Lỗi khởi tạo: " + e.message);
         }
       }
 
@@ -244,25 +335,30 @@
           const resExam = await fetch("http://localhost:5000/api/Exams");
           const exams = await resExam.json();
           const exam = exams.find((e) => (e.ExamId || e.examId) == examId);
-
           document.getElementById("examTitle").innerText =
             exam.Title || exam.title;
           timeLeft = (exam.DurationMinutes || exam.durationMinutes) * 60;
           startTimer();
 
           const resQ = await fetch(
-            `http://localhost:5000/api/Questions/ByExam/${examId}`,
+            `http://localhost:5000/api/Questions/ByExam/${examId}?studentCode=${sId}`,
           );
+          if (!resQ.ok) {
+            if (resQ.status === 403) {
+              alert("⛔ Server từ chối: Bạn chưa được duyệt.");
+              window.location.href = `lobby.html?examId=${examId}`;
+              return;
+            }
+            throw new Error("Không thể tải câu hỏi.");
+          }
           examQuestions = await resQ.json();
-
           renderQuestions();
-          renderPalette(); // [MỚI] Vẽ bảng điều hướng
+          renderPalette();
         } catch (err) {
           alert("Lỗi tải đề! " + err);
         }
       }
 
-      // --- RENDER CÂU HỎI ---
       function renderQuestions() {
         const container = document.getElementById("questionsContainer");
         container.innerHTML = "";
@@ -275,30 +371,23 @@
             C: q.OptionC || q.optionC,
             D: q.OptionD || q.optionD,
           };
-
           const html = `
-            <div class="card shadow-sm mb-4 question-card" id="card_q${qId}">
+            <div class="card mb-4 question-card" id="card_q${qId}">
                 <div class="card-body">
-                    <div class="d-flex justify-content-between">
-                        <h5 class="fw-bold">Câu ${index + 1}: ${content}</h5>
-                        <button type="button" class="btn btn-sm btn-outline-warning text-dark fw-bold" 
-                                onclick="toggleFlag(${qId})">
-                            <span id="flag_icon_${qId}">🏳️</span> Đặt cờ
+                    <div class="d-flex justify-content-between align-items-start">
+                        <h6 class="fw-bold text-dark"><span class="text-primary me-2">Câu ${index + 1}:</span> ${content}</h6>
+                        <button type="button" class="btn btn-sm btn-outline-warning text-dark fw-bold border-0" onclick="toggleFlag(${qId})">
+                            <span id="flag_icon_${qId}">🏳️</span>
                         </button>
                     </div>
                     <div class="mt-3">
                         ${["A", "B", "C", "D"]
                           .map(
                             (opt) => `
-                            <div class="form-check mb-2 border rounded p-2 item-opt">
-                                <input class="form-check-input ms-1" type="radio" 
-                                       name="q_${qId}" value="${opt}" id="q${qId}_${opt}"
-                                       onchange="updatePalette(${qId})">
-                                <label class="form-check-label w-100 ms-2 cursor-pointer" for="q${qId}_${opt}">
-                                    <b>${opt}.</b> ${opts[opt]}
-                                </label>
-                            </div>
-                        `,
+                            <div class="form-check mb-2 border rounded p-2 item-opt bg-white">
+                                <input class="form-check-input ms-1" type="radio" name="q_${qId}" value="${opt}" id="q${qId}_${opt}" onchange="updatePalette(${qId})">
+                                <label class="form-check-label w-100 ms-2 cursor-pointer" for="q${qId}_${opt}"><b>${opt}.</b> ${opts[opt]}</label>
+                            </div>`,
                           )
                           .join("")}
                     </div>
@@ -308,52 +397,46 @@
         });
       }
 
-      // --- [MỚI] RENDER BẢNG ĐIỀU HƯỚNG ---
       function renderPalette() {
         const container = document.getElementById("paletteContainer");
         container.innerHTML = "";
         examQuestions.forEach((q, index) => {
           const qId = q.QuestionId || q.questionId;
-          // Nút bấm chuyển đến câu hỏi
           const btn = document.createElement("button");
           btn.type = "button";
           btn.id = `palette_btn_${qId}`;
-          btn.className = "btn btn-outline-secondary palette-btn";
+          btn.className =
+            "btn btn-outline-secondary palette-btn border-0 bg-light text-dark";
           btn.innerText = index + 1;
           btn.onclick = () => scrollToQuestion(qId);
           container.appendChild(btn);
         });
       }
 
-      // --- [MỚI] SCROLL ĐẾN CÂU HỎI ---
       function scrollToQuestion(qId) {
         const element = document.getElementById(`card_q${qId}`);
         if (element) {
           element.scrollIntoView({ behavior: "smooth", block: "center" });
-          // Hiệu ứng nháy nhẹ để biết đang ở câu nào
           element.style.transform = "scale(1.02)";
           setTimeout(() => (element.style.transform = "scale(1)"), 300);
         }
       }
 
-      // --- [MỚI] XỬ LÝ ĐẶT CỜ ---
       function toggleFlag(qId) {
         const card = document.getElementById(`card_q${qId}`);
         const icon = document.getElementById(`flag_icon_${qId}`);
-
         if (flaggedQuestions.has(qId)) {
           flaggedQuestions.delete(qId);
           card.classList.remove("flagged");
-          icon.innerText = "🏳️"; // Cờ trắng
+          icon.innerText = "🏳️";
         } else {
           flaggedQuestions.add(qId);
           card.classList.add("flagged");
-          icon.innerText = "🚩"; // Cờ đỏ
+          icon.innerText = "🚩";
         }
-        updatePalette(qId); // Cập nhật màu nút bên phải
+        updatePalette(qId);
       }
 
-      // --- [MỚI] CẬP NHẬT MÀU BẢNG ĐIỀU HƯỚNG ---
       function updatePalette(qId) {
         const btn = document.getElementById(`palette_btn_${qId}`);
         const isAnswered = document.querySelector(
@@ -361,18 +444,12 @@
         );
         const isFlagged = flaggedQuestions.has(qId);
 
-        // Reset class
-        btn.className = "btn palette-btn";
-
-        if (isFlagged) {
-          // Ưu tiên màu vàng nếu đặt cờ
-          btn.classList.add("btn-warning");
-        } else if (isAnswered) {
-          // Màu xanh nếu đã làm
-          btn.classList.add("btn-primary");
-        } else {
-          // Màu xám nếu chưa làm
-          btn.classList.add("btn-outline-secondary");
+        btn.className = "btn palette-btn text-white";
+        if (isFlagged) btn.classList.add("btn-warning", "text-dark");
+        else if (isAnswered) btn.classList.add("btn-primary");
+        else {
+          btn.classList.remove("text-white", "btn-primary", "btn-warning");
+          btn.classList.add("btn-outline-secondary", "bg-light", "text-dark");
         }
       }
 
@@ -380,7 +457,7 @@
         const interval = setInterval(() => {
           if (timeLeft <= 0) {
             clearInterval(interval);
-            alert("Hết giờ!");
+            alert("Hết giờ làm bài!");
             submitExam();
           } else {
             timeLeft--;
@@ -396,7 +473,6 @@
         if (!confirm("Bạn có chắc chắn muốn nộp bài?")) return;
         isSubmitted = true;
         if (document.exitFullscreen) document.exitFullscreen();
-        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
 
         let score = 0,
           correctCount = 0,
@@ -407,7 +483,6 @@
           const selected = document.querySelector(
             `input[name="q_${qId}"]:checked`,
           );
-
           if (selected) {
             if (selected.value === correctOpt) correctCount++;
             detailAnswers.push({
@@ -416,7 +491,6 @@
             });
           }
         });
-
         if (examQuestions.length > 0)
           score = (correctCount / examQuestions.length) * 10;
 
@@ -428,7 +502,6 @@
           SubmittedAt: new Date().toISOString(),
           Answers: detailAnswers,
         };
-
         try {
           const res = await fetch(
             "http://localhost:5000/api/ExamAttempts/Submit",
@@ -438,9 +511,8 @@
               body: JSON.stringify(submitData),
             },
           );
-
           if (res.ok) {
-            if (connection.state === signalR.HubConnectionState.Connected) {
+            if (connection.state === signalR.HubConnectionState.Connected)
               await connection.invoke(
                 "NotifySubmission",
                 examId.toString(),
@@ -448,7 +520,6 @@
                 sId,
                 score,
               );
-            }
             alert(`🎉 NỘP BÀI THÀNH CÔNG!\nĐiểm: ${score.toFixed(2)}`);
             localStorage.removeItem("studentName");
             localStorage.removeItem("studentId");

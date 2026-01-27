@@ -4,18 +4,34 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Tạo Đề Thi Mới - ExamSafe</title>
+    <link rel="icon" href="logo.png" />
     <link
       href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
       rel="stylesheet"
     />
   </head>
+
   <body class="bg-light">
     <nav class="navbar navbar-light bg-white shadow-sm mb-4">
       <div class="container">
-        <a class="navbar-brand fw-bold text-primary" href="dashboard.html">
+        <a
+          class="navbar-brand fw-bold text-primary d-flex align-items-center"
+          href="dashboard.html"
+        >
+          <img
+            src="logo.png"
+            alt="Logo"
+            width="35"
+            height="35"
+            class="d-inline-block align-text-top me-2"
+          />
           ExamSafe Manager
         </a>
-        <a href="dashboard.html" class="btn btn-outline-secondary btn-sm">
+
+        <a
+          href="dashboard.html"
+          class="btn btn-outline-secondary btn-sm fw-bold"
+        >
           &larr; Về Dashboard
         </a>
       </div>
@@ -24,8 +40,9 @@
     <div class="container pb-5" style="max-width: 800px">
       <div class="card shadow border-0">
         <div class="card-header bg-success text-white py-3">
-          <h4 class="mb-0 text-center">📝 Thiết lập Đề thi mới</h4>
+          <h4 class="mb-0 text-center fw-bold">📝 Thiết lập Đề thi mới</h4>
         </div>
+
         <div class="card-body p-4">
           <form id="createExamForm" onsubmit="createExam(event)">
             <div class="mb-3">
@@ -70,7 +87,7 @@
               </div>
             </div>
 
-            <div class="row mb-3 p-3 bg-light rounded mx-1">
+            <div class="row mb-3 p-3 bg-light rounded mx-1 border">
               <div class="col-md-6">
                 <label class="form-label fw-bold"
                   >Mở đề lúc <span class="text-danger">*</span></label
@@ -104,7 +121,9 @@
             </div>
 
             <div class="card border mb-4">
-              <div class="card-header bg-white fw-bold">Cấu hình nâng cao</div>
+              <div class="card-header bg-white fw-bold text-primary">
+                ⚙️ Cấu hình nâng cao
+              </div>
               <div class="card-body">
                 <div class="form-check form-switch mb-2">
                   <input
@@ -117,7 +136,8 @@
                     >Cho phép xem điểm ngay sau khi nộp</label
                   >
                 </div>
-                <div class="form-check form-switch">
+
+                <div class="form-check form-switch mb-2">
                   <input
                     class="form-check-input"
                     type="checkbox"
@@ -128,6 +148,21 @@
                     Bật giám sát chống gian lận (Thoát toàn màn hình, rời tab)
                   </label>
                 </div>
+
+                <div class="form-check form-switch">
+                  <input
+                    class="form-check-input"
+                    type="checkbox"
+                    id="isQueueEnabled"
+                  />
+                  <label class="form-check-label text-primary fw-bold">
+                    Bật phòng chờ (Duyệt sinh viên vào thi)
+                  </label>
+                  <div class="form-text">
+                    Nếu bật: Sinh viên phải đợi Giám thị ấn "Duyệt" mới được làm
+                    bài.
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -135,8 +170,9 @@
               <a
                 href="dashboard.html"
                 class="text-decoration-none text-secondary fw-bold"
-                >Quay lại</a
               >
+                &larr; Hủy bỏ
+              </a>
 
               <button
                 type="submit"
@@ -164,9 +200,9 @@
         window.location.href = "login.html";
       }
 
-      // Tự động set thời gian mặc định (Start = now, End = now + 24h) cho tiện
+      // Tự động set thời gian mặc định
       const now = new Date();
-      now.setMinutes(now.getMinutes() - now.getTimezoneOffset()); // Fix múi giờ local
+      now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
       document.getElementById("startTime").value = now
         .toISOString()
         .slice(0, 16);
@@ -188,7 +224,7 @@
 
         if (end <= start) {
           dateError.style.display = "block";
-          return; // Dừng lại không gửi
+          return;
         } else {
           dateError.style.display = "none";
         }
@@ -210,6 +246,7 @@
           isScoreVisible: document.getElementById("isScoreVisible").checked,
           isTabTrackingEnabled: document.getElementById("isTabTrackingEnabled")
             .checked,
+          isQueueEnabled: document.getElementById("isQueueEnabled").checked,
         };
 
         try {
@@ -220,8 +257,6 @@
           });
 
           if (response.ok) {
-            // Thành công -> Chuyển về Dashboard
-            // alert("✅ Tạo đề thi thành công!"); // Có thể bỏ alert nếu muốn chuyển nhanh
             window.location.href = "dashboard.html";
           } else {
             const errorData = await response.json();

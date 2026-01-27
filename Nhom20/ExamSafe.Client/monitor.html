@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Giám Sát Phòng Thi - ExamSafe</title>
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/6.0.1/signalr.js"></script>
+    <style>
+      /* Hiệu ứng nhấp nháy đỏ cảnh báo */
+      @keyframes blink-red {
+        0% {
+          background-color: white;
+          color: black;
+        }
+        50% {
+          background-color: #ffcccc;
+          color: red;
+          font-weight: bold;
+        }
+        100% {
+          background-color: white;
+          color: black;
+        }
+      }
+      .warning-mode {
+        animation: blink-red 1s infinite;
+        border: 2px solid red !important;
+      }
+      .status-badge {
+        font-size: 0.9rem;
+      }
+    </style>
+  </head>
+  <body class="bg-light">
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm mb-4">
+      <div class="container-fluid px-5">
+        <a class="navbar-brand fw-bold" href="dashboard.html"
+          >ExamSafe Monitor</a
+        >
+        <div class="d-flex align-items-center">
+          <span class="text-white me-3 d-none d-md-block"
+            >Xin chào, <b id="navTeacherName">...</b></span
+          >
+          <a href="dashboard.html" class="btn btn-sm btn-outline-light me-2"
+            >&larr; Dashboard</a
+          >
+          <button
+            onclick="logout()"
+            class="btn btn-sm btn-light text-primary fw-bold"
+          >
+            Đăng xuất
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <div class="container-fluid mt-4 px-5">
+      <div
+        class="d-flex justify-content-between align-items-center mb-4 bg-white p-3 rounded shadow-sm border"
+      >
+        <div>
+          <h5 class="text-muted mb-0">📡 Màn hình Giám sát trực tiếp:</h5>
+          <h3 id="examTitle" class="text-primary fw-bold mb-0">
+            Đang kết nối...
+          </h3>
+        </div>
+        <div class="text-end">
+          <span class="badge bg-success fs-5 p-2" id="onlineCount"
+            >0 Sinh viên</span
+          >
+          <div class="text-muted small mt-1">
+            Trạng thái:
+            <span id="connectionStatus" class="text-warning fw-bold"
+              >Đang kết nối...</span
+            >
+          </div>
+        </div>
+      </div>
+
+      <div class="card shadow border-0">
+        <div class="card-body p-0">
+          <table
+            class="table table-bordered table-hover mb-0 text-center align-middle"
+          >
+            <thead class="table-dark">
+              <tr>
+                <th style="width: 15%">MSSV</th>
+                <th style="width: 25%">Họ và Tên</th>
+                <th style="width: 20%">Trạng Thái</th>
+                <th style="width: 15%">Số lần Rời Tab</th>
+                <th style="width: 15%">Điểm số</th>
+              </tr>
+            </thead>
+            <tbody id="monitorList"></tbody>
+          </table>
+
+          <div id="waitingMsg" class="text-center p-5 text-muted">
+            <div class="spinner-border text-primary" role="status"></div>
+            <p class="mt-2">Đang đồng bộ dữ liệu phòng thi...</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      // 1. Kiểm tra đăng nhập
+      const teacherId = localStorage.getItem("teacherId");
+      const teacherName = localStorage.getItem("fullName");
+
+      if (!teacherId) {
+        alert("Vui lòng đăng nhập trước!");
+        window.location.href = "login.html";
+      }
+      if (teacherName) {
+        document.getElementById("navTeacherName").innerText = teacherName;
+      }
+
+      const urlParams = new URLSearchParams(window.location.search);
+      const examId = urlParams.get("id");
+      if (!examId) {
+        alert("Không tìm thấy mã đề thi!");
+        window.location.href = "dashboard.html";
+      }
+
+      let students = {};
+
+      // 2. Kết nối SignalR
+      const connection = new signalR.HubConnectionBuilder()
+        .withUrl("http://localhost:5000/examHub")
+        .withAutomaticReconnect()
+        .build();
+
+      // --- SIGNALR EVENTS ---
+      connection.on("StudentJoined", (name, code) => {
+        addOrUpdateStudent(name, code);
+        updateOnlineCount();
+      });
+
+      connection.on("ReceiveViolation", (name, code) => {
+        if (!students[code]) addOrUpdateStudent(name, code);
+        students[code].violations++;
+        updateRowUI(code);
+      });
+
+      connection.on("ReceiveSubmission", (name, code, score) => {
+        if (!students[code]) addOrUpdateStudent(name, code);
+        students[code].status = "SUBMITTED";
+        students[code].score = score;
+        updateRowUI(code);
+      });
+
+      // --- KHỞI TẠO ---
+      startConnection();
+
+      async function startConnection() {
+        try {
+          const res = await fetch("http://localhost:5000/api/Exams");
+          const data = await res.json();
+          // Tìm examId (chấp nhận cả hoa và thường)
+          const ex = data.find((e) => (e.ExamId || e.examId) == examId);
+          if (ex)
+            document.getElementById("examTitle").innerText =
+              ex.Title || ex.title;
+
+          await loadExistingAttempts();
+
+          await connection.start();
+          console.log("Connected SignalR");
+
+          document.getElementById("connectionStatus").innerText =
+            "🟢 Trực tuyến";
+          document.getElementById("connectionStatus").className =
+            "text-success fw-bold";
+
+          await connection.invoke("JoinExamGroup", examId.toString());
+          document.getElementById("waitingMsg").style.display = "none";
+        } catch (err) {
+          console.error(err);
+          document.getElementById("connectionStatus").innerText =
+            "🔴 Mất kết nối Server";
+          document.getElementById("connectionStatus").className =
+            "text-danger fw-bold";
+        }
+      }
+
+      // --- [QUAN TRỌNG] HÀM ĐÃ SỬA ĐỂ BẮT ĐÚNG TRẠNG THÁI ---
+      async function loadExistingAttempts() {
+        try {
+          const res = await fetch(
+            `http://localhost:5000/api/ExamAttempts/ByExam/${examId}`,
+          );
+          if (res.ok) {
+            const attempts = await res.json();
+
+            attempts.forEach((a) => {
+              // 1. Lấy MSSV (Hoa hoặc thường)
+              const code = a.Mssv || a.mssv;
+
+              // 2. Lấy Status (Hoa hoặc thường)
+              // Nếu DB lưu "SUBMITTED" thì lấy, không thì check ngày nộp
+              const statusRaw = a.Status || a.status;
+              const isSubmitted =
+                statusRaw === "SUBMITTED" || a.SubmittedAt || a.submittedAt;
+
+              students[code] = {
+                name: a.FullName || a.fullName,
+
+                // Bắt cả ViolationCount lẫn violationCount
+                violations: a.ViolationCount || a.violationCount || 0,
+
+                // Logic trạng thái chuẩn xác
+                status: isSubmitted ? "SUBMITTED" : "DOING",
+
+                // Bắt cả TotalScore lẫn totalScore
+                score:
+                  a.TotalScore !== undefined ? a.TotalScore : a.totalScore || 0,
+              };
+              renderRow(code);
+            });
+            updateOnlineCount();
+          }
+        } catch (err) {
+          console.error("Lỗi tải dữ liệu cũ:", err);
+        }
+      }
+
+      function addOrUpdateStudent(name, code) {
+        if (!students[code]) {
+          students[code] = {
+            name: name,
+            violations: 0,
+            status: "DOING",
+            score: "--",
+          };
+        }
+        renderRow(code);
+      }
+
+      // Hàm vẽ dòng (Tạo mới)
+      function renderRow(code) {
+        const s = students[code];
+        const tbody = document.getElementById("monitorList");
+        let row = document.getElementById(`row_${code}`);
+
+        if (!row) {
+          const html = `
+            <tr id="row_${code}">
+                <td class="fw-bold">${code}</td>
+                <td>${s.name}</td>
+                <td id="status_${code}">Loading...</td>
+                <td id="viol_${code}" class="fw-bold fs-5 text-danger">0</td>
+                <td id="score_${code}" class="fw-bold">--</td>
+            </tr>`;
+          tbody.innerHTML += html;
+        }
+        // Gọi hàm update UI để hiển thị đúng trạng thái
+        updateRowUI(code);
+      }
+
+      // Hàm cập nhật giao diện dòng (Tách riêng để dễ quản lý)
+      function updateRowUI(code) {
+        const s = students[code];
+        const row = document.getElementById(`row_${code}`);
+        if (!row) return;
+
+        const cellStatus = document.getElementById(`status_${code}`);
+        const cellViol = document.getElementById(`viol_${code}`);
+        const cellScore = document.getElementById(`score_${code}`);
+
+        // Reset class
+        row.className = "";
+
+        // 1. Xử lý Trạng thái & Điểm
+        if (s.status === "SUBMITTED") {
+          cellStatus.innerHTML = `<span class="badge bg-success">Đã nộp bài</span>`;
+          cellScore.innerText =
+            typeof s.score === "number" ? s.score.toFixed(2) : s.score;
+          row.classList.add("table-success");
+        } else {
+          cellStatus.innerHTML = `<span class="badge bg-primary">Đang làm bài</span>`;
+          cellScore.innerText = "--";
+        }
+
+        // 2. Xử lý Vi phạm
+        cellViol.innerText = s.violations;
+        if (s.violations > 0 && s.status !== "SUBMITTED") {
+          cellStatus.innerHTML = `<span class="badge bg-danger">⚠️ Cảnh báo (${s.violations})</span>`;
+          row.classList.add("warning-mode"); // Nhấp nháy
+        }
+      }
+
+      function updateOnlineCount() {
+        const count = Object.keys(students).length;
+        document.getElementById("onlineCount").innerText = `${count} Sinh viên`;
+      }
+
+      function logout() {
+        localStorage.clear();
+        window.location.href = "login.html";
+      }
+    </script>
+  </body>
+</html>
